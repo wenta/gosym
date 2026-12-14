@@ -1,0 +1,24 @@
+# v0.0.1 validation report
+
+Environment: Go 1.23.2, linux/amd64, AMD EPYC 9V74, benchmark GOMAXPROCS=5. Actual execution in the build environment, not on Apple Silicon.
+
+| Check | Result |
+|---|---|
+| `./run.sh all` | PASS (gofmt, tests, vet, CLI build and smoke checks, CGO disabled) |
+| `go test -race ./...` | PASS (root and CLI) |
+| `go test -cover ./...` | root 88.5%, CLI 78.0% statement coverage; example not tested directly |
+| Generated properties | 1000 deterministic polynomial cases, checking exact expanded evaluation, derivative and division |
+| JSON regression corpus | 6 cases, independent authored expected values |
+| `FUZZTIME=5s ./run.sh fuzz` | PASS, 66,527 executions on final kernel (two workers) |
+| `CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build ...` | PASS, Mach-O arm64 executable; not run on macOS |
+| `CGO_ENABLED=0 go list -m all` | only gosym.dev/gosym, no external modules |
+
+Internal benchmark sample (`-benchtime=100ms`, no comparison to SymPy):
+
+| Benchmark | ns/op | B/op | allocs/op |
+|---|---:|---:|---:|
+| Parse | 34805 | 13170 | 608 |
+| DiffWarm | 50714 | 16354 | 859 |
+| Polynomial (x+1)^32 | 127012 | 104512 | 3817 |
+
+Benchmark snapshot precedes CLI test addition; kernel unchanged. Short runs are only initial baselines. High allocation counts are a known optimization opportunity. No differential comparison to SymPy, imported upstream PRs, external corpus, formal correctness proof or full-platform runtime tests were performed. CI is configured but has not run on GitHub. Not suitable for untrusted workloads. See ARCHITECTURE and COMPATIBILITY for semantics and limitations.

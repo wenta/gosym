@@ -1,0 +1,3 @@
+# Contributor instructions
+
+Read `docs/ROADMAP.md`, `docs/COMPATIBILITY.md` and `docs/QUALITY.md` first. Do not add Python, Lean, CGO or external Go dependencies. Preserve immutable DAG and exact rational arithmetic; never silently equate undefined expressions with valid values. Document mathematical domains and unsupported cases. Add independent tests for each feature and regression. Prefer coherent release milestones to tiny version bumps. Run `./run.sh all`, race checks and focused fuzz/benchmarks as appropriate. Update roadmap, compatibility and changelog with measured outcomes; never fabricate SymPy parity or benchmark claims. Record upstream attribution for adaptations. No arbitrary code execution from upstream PRs.

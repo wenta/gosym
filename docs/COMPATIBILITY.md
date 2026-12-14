@@ -1,0 +1,35 @@
+# Capability matrix (v0.0.1)
+
+Reference surface: SymPy 1.14 documentation. This matrix is qualitative, not a measured parity percentage. `Partial` means only explicitly described cases are supported.
+
+| Area | Status | Implemented / gap | Next milestone |
+|---|---|---|---|
+| Integer/rational | Partial | Exact constants, arithmetic; capped power folding | 0.0.3 |
+| Symbolic core | Partial | Commutative scalar DAG, structural equality, Add/Mul/Pow | 0.0.2–0.0.4 |
+| Parsing | Partial | Explicit infix, ASCII, finite decimals, functions | 0.0.2 |
+| Printing | Partial | Canonical text, no LaTeX | 0.1 |
+| Simplification | Partial | Folding, like terms, positive powers; no general simplify | 0.0.4 |
+| Assumptions | Missing | No sign/domain inference | 0.0.3 |
+| Substitution | Partial | Simultaneous symbol replacements; no matching | 0.0.4 |
+| Differentiation | Partial | Elementary chain/product/power rules, no variable exponents | 0.1 |
+| Integration | Missing | No integral API | 0.1/0.8 |
+| Polynomials | Partial | Q[x], <=256 degree, add/mul/divrem/GCD | 0.2 |
+| Factorization | Missing | No general factor function | 0.3 |
+| Rational functions | Missing | No normalized rational function domain | 0.3 |
+| Gröbner / algebraic numbers | Missing | No implementation | 0.3 |
+| Matrix algebra | Missing | No implementation | 0.4 |
+| Solvers | Partial | Rational roots only, degree <=2; no equations API | 0.5 |
+| Inequalities/sets | Missing | No implementation | 0.5/0.9 |
+| Numerics | Partial | Exact rational and real float64 | 0.6 |
+| Special functions | Missing | Elementary functions only | 0.6 |
+| Limits/series | Missing | No implementation | 0.7 |
+| Integral transforms | Missing | No implementation | 0.8 |
+| ODE/PDE | Missing | No implementation | 0.9 |
+| Discrete calculus/logic | Missing | No implementation | 0.9 |
+| Number theory/combinatorics | Missing | No domain API | 0.10 |
+| Geometry | Missing | No implementation | 0.10 |
+| Codegen/optimization | Missing | DAG sharing only | 0.11 |
+| Statistics/units/physics/tensors | Missing | No implementation | 0.12 |
+| Plotting/interactive/advanced topics | Missing | CLI only | 0.13+ |
+
+API is native Go, not a translation of Python call syntax. Do not claim compatibility for an entire SymPy module merely because one operation exists.
