@@ -39,7 +39,7 @@ This is a capability-led plan, not a calendar promise. Releases are gates, not a
 - [ ] General simplification, complete domain semantics, production resource control (explicitly deferred).
 
 ### 0.0.2 — kernel hardening
-- [ ] Replace string-based sort keys with stable structural ordering and hash; avoid eager expansion of DAG text.
+- [x] Replace string-based sort keys with stable structural ordering and hash; avoid eager expansion of DAG text.
 - [ ] Profile interning, key allocation and arena layout; evaluate node IDs and sharded locks vs baseline.
 - [ ] Introduce typed errors (unsupported, undefined, budget exceeded, malformed, context mismatch).
 - [ ] Add context.Context cancellation and unified per-operation resource budgets (nodes, depth, bits, work, deadline).

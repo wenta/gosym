@@ -22,3 +22,14 @@ Internal benchmark sample (`-benchtime=100ms`, no comparison to SymPy):
 | Polynomial (x+1)^32 | 127012 | 104512 | 3817 |
 
 Benchmark snapshot precedes CLI test addition; kernel unchanged. Short runs are only initial baselines. High allocation counts are a known optimization opportunity. No differential comparison to SymPy, imported upstream PRs, external corpus, formal correctness proof or full-platform runtime tests were performed. CI is configured but has not run on GitHub. Not suitable for untrusted workloads. See ARCHITECTURE and COMPATIBILITY for semantics and limitations.
+
+## 0.0.2 development measurement — structural kernel
+
+Environment: Go 1.25.4, darwin/arm64, Apple M4, benchmark GOMAXPROCS=10. Three default-duration samples of `CGO_ENABLED=0 go test -run='^$' -bench='Benchmark(Parse|DiffWarm)$' -benchmem -count=3`, before and after the structural ordering/hash change in the same worktree and environment.
+
+| Benchmark | Median before | Median after | Allocation count before / after | Bytes before / after |
+|---|---:|---:|---:|---:|
+| Parse | 14,842 ns/op | 10,876 ns/op | 628 / 598 allocs/op | 13,132 / 13,662 B/op |
+| DiffWarm | 21,052 ns/op | 16,491 ns/op | 881 / 837 allocs/op | 16,255 / 17,276 B/op |
+
+The short local sample indicates lower latency and fewer allocation events for these two workloads, while bytes allocated increased by about 4% for Parse and 6% for DiffWarm. This is an internal before/after observation, not a release benchmark or a comparison with another CAS. The full 0.0.2 profiling and allocation-layout roadmap item remains open.

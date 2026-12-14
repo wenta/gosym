@@ -5,7 +5,7 @@ Reference surface: SymPy 1.14 documentation. This matrix is qualitative, not a m
 | Area | Status | Implemented / gap | Next milestone |
 |---|---|---|---|
 | Integer/rational | Partial | Exact constants, arithmetic; capped power folding | 0.0.3 |
-| Symbolic core | Partial | Commutative scalar DAG, structural equality, Add/Mul/Pow | 0.0.2–0.0.4 |
+| Symbolic core | Partial | Commutative scalar DAG, structural equality and hash-bucket interning, stable structural ordering, lazy text, Add/Mul/Pow; no public interchange | 0.0.2–0.0.4 |
 | Parsing | Partial | Explicit infix, ASCII, finite decimals, functions | 0.0.2 |
 | Printing | Partial | Canonical text, no LaTeX | 0.1 |
 | Simplification | Partial | Folding, like terms, positive powers; no general simplify | 0.0.4 |

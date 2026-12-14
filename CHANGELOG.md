@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.2 — in progress
+
+- Replaced text-based canonical operand sorting with deterministic structural ordering.
+- Replaced string/child-ID interning keys with deterministic structural hashes, collision-checked hash buckets and exact structural comparison.
+- Made expression text formatting lazy and concurrency-safe; construction no longer expands DAG text eagerly.
+- Added independent tests for construction-order determinism, cross-context hash stability, lazy formatting and structural payload separation.
+- Added repository ignores for generated build, coverage, profiling and local-tool artifacts.
+- Added GitHub Actions gates for formatting, tests, vet, native smoke checks, the race detector, parser fuzzing and cross-builds.
+
 ## 0.0.1 — initial development snapshot
 
 - Pure Go immutable context-local expression DAG and exact rational kernel.

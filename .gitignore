@@ -1,0 +1,22 @@
+# Generated binaries and cross-build output.
+/bin/
+*.exe
+*.wasm
+*.test
+
+# Coverage, profiling and benchmark artifacts.
+/coverage.out
+/coverage.html
+*.prof
+*.pprof
+
+# Local Go workspace files.
+/go.work
+/go.work.sum
+
+# Editors and operating systems.
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~

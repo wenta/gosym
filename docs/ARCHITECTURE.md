@@ -2,7 +2,7 @@
 
 ## Current kernel
 
-`Context` owns immutable nodes. `Expr` is a comparable pointer handle; private node fields keep rational values and edges immutable. Interning uses a context-local key composed from node kind, name, exact rational and child IDs. Canonical commutative operations flatten and sort operands, combine rational coefficients and repeated positive powers, and intern results. The mutex serializes insertion; traversal is lock-free over immutable nodes. Context retention is deliberate but needs bounded contexts or eviction/lifetime redesign for long-running workloads.
+`Context` owns immutable nodes. `Expr` is a comparable pointer handle; private node fields keep rational values and edges immutable. Each node has a deterministic 64-bit structural hash over its kind, payload and child hashes. Interning uses hash buckets and verifies the complete context-local structure, so collisions cannot equate distinct expressions. Canonical commutative operations flatten and structurally sort operands, combine rational coefficients and repeated positive powers, and intern results. Text is formatted and cached only on the first `String` call. The mutex serializes insertion; traversal and lazy formatting are safe for concurrent use. Context retention is deliberate but needs bounded contexts or eviction/lifetime redesign for long-running workloads.
 
 `parse.go` is a precedence-climbing parser, with right-associative powers and unary signs binding below powers. `calculus.go` implements per-operation DAG memoization, formal differentiation, simultaneous substitution, real evaluation and budgeted expansion. `polynomial.go` uses dense rational coefficients in ascending order, exact Euclidean division and monic GCD. Zero polynomial degree is -1. Root solving only covers rational roots for degree at most two.
 
@@ -19,7 +19,7 @@ CLI / native Go API
 
 - Use standard library `math/big`; never expose mutable internal values. No runtime bridge to another CAS.
 - Canonical structural equality is not symbolic equivalence. No implicit assumptions about sign, domain or branch cuts. Formal simplifications may remove singularities; strict-domain mode is deferred.
-- Eager string formatting and string sort keys are straightforward but expensive and can amplify DAGs; prioritize lazy printer/structural ordering before large workloads.
+- Structural hashes are deterministic implementation details, not cryptographic hashes or a public interchange fingerprint. A versioned public fingerprint remains coupled to the 0.0.2 DAG interchange design.
 - Exact power folding capped at 1024 exponent magnitude and estimated 65536 bits; larger powers remain symbolic. Other operations do not yet have comprehensive bit/node/time ceilings.
 - Input is capped at 16 KiB, parser recursion at 128; expansion uses a term-pair budget, polynomial degrees capped at 256. These are not a complete resource sandbox.
 - Future packages should separate expression IR, domain system, algebra, calculus, matrices and optimization as their APIs mature. Do not introduce empty placeholder packages.

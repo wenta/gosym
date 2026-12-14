@@ -2,7 +2,6 @@
 package gosym
 
 import (
-	"fmt"
 	"math/big"
 	"sort"
 	"strconv"
@@ -29,12 +28,14 @@ const (
 
 type node struct {
 	id    uint64
+	hash  uint64
 	kind  Kind
 	name  string
 	rat   *big.Rat
 	args  []Expr
 	owner *Context
 	text  string
+	once  sync.Once
 }
 
 // Expr is an immutable handle. Its zero value is invalid. Equal handles in one
@@ -57,6 +58,7 @@ func (e Expr) String() string {
 	if e.n == nil {
 		return "<invalid>"
 	}
+	e.n.once.Do(func() { e.n.text = format(e) })
 	return e.n.text
 }
 func (e Expr) Name() string {
@@ -83,12 +85,13 @@ func (e Expr) Equal(other Expr) bool { return e.n != nil && e.n == other.n }
 // fresh Context for a bounded workload; nodes live until its Context is freed.
 type Context struct {
 	mu    sync.Mutex
-	nodes map[string]*node
+	nodes map[uint64][]*node
 	next  uint64
+	count int
 }
 
-func New() *Context               { return &Context{nodes: make(map[string]*node)} }
-func (c *Context) NodeCount() int { c.mu.Lock(); defer c.mu.Unlock(); return len(c.nodes) }
+func New() *Context               { return &Context{nodes: make(map[uint64][]*node)} }
+func (c *Context) NodeCount() int { c.mu.Lock(); defer c.mu.Unlock(); return c.count }
 func (c *Context) check(es ...Expr) {
 	for _, e := range es {
 		if e.n == nil || e.n.owner != c {
@@ -97,28 +100,75 @@ func (c *Context) check(es ...Expr) {
 	}
 }
 func (c *Context) intern(k Kind, name string, r *big.Rat, args []Expr) Expr {
-	var b strings.Builder
-	fmt.Fprintf(&b, "%d:%s:", k, name)
-	if r != nil {
-		b.WriteString(r.RatString())
-	}
-	for _, a := range args {
-		fmt.Fprintf(&b, ":%d", a.ID())
-	}
-	key := b.String()
+	hash := structuralHash(k, name, r, args)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if n := c.nodes[key]; n != nil {
-		return Expr{n}
+	for _, n := range c.nodes[hash] {
+		if sameNode(n, k, name, r, args) {
+			return Expr{n}
+		}
 	}
 	if c.nodes == nil {
-		c.nodes = make(map[string]*node)
+		c.nodes = make(map[uint64][]*node)
 	}
 	c.next++
-	n := &node{id: c.next, kind: k, name: name, rat: r, args: append([]Expr(nil), args...), owner: c}
-	n.text = format(Expr{n})
-	c.nodes[key] = n
+	n := &node{id: c.next, hash: hash, kind: k, name: name, rat: r, args: append([]Expr(nil), args...), owner: c}
+	c.nodes[hash] = append(c.nodes[hash], n)
+	c.count++
 	return Expr{n}
+}
+
+const hashOffset64 = 14695981039346656037
+const hashPrime64 = 1099511628211
+
+func hashByte(h uint64, b byte) uint64 { return (h ^ uint64(b)) * hashPrime64 }
+func hashUint64(h, v uint64) uint64 {
+	for i := 0; i < 8; i++ {
+		h = hashByte(h, byte(v))
+		v >>= 8
+	}
+	return h
+}
+func hashBytes(h uint64, bs []byte) uint64 {
+	h = hashUint64(h, uint64(len(bs)))
+	for _, b := range bs {
+		h = hashByte(h, b)
+	}
+	return h
+}
+func hashBigInt(h uint64, n *big.Int) uint64 {
+	h = hashByte(h, byte(n.Sign()+1))
+	return hashBytes(h, n.Bytes())
+}
+func structuralHash(k Kind, name string, r *big.Rat, args []Expr) uint64 {
+	h := hashByte(hashOffset64, byte(k))
+	h = hashBytes(h, []byte(name))
+	if r == nil {
+		h = hashByte(h, 0)
+	} else {
+		h = hashByte(h, 1)
+		h = hashBigInt(h, r.Num())
+		h = hashBigInt(h, r.Denom())
+	}
+	h = hashUint64(h, uint64(len(args)))
+	for _, a := range args {
+		h = hashUint64(h, a.n.hash)
+	}
+	return h
+}
+func sameNode(n *node, k Kind, name string, r *big.Rat, args []Expr) bool {
+	if n.kind != k || n.name != name || (n.rat == nil) != (r == nil) || len(n.args) != len(args) {
+		return false
+	}
+	if r != nil && n.rat.Cmp(r) != 0 {
+		return false
+	}
+	for i, a := range args {
+		if n.args[i].n != a.n {
+			return false
+		}
+	}
+	return true
 }
 func (c *Context) Int(v int64) Expr { return c.Rat(new(big.Rat).SetInt64(v)) }
 func (c *Context) Rat(r *big.Rat) Expr {
@@ -155,7 +205,25 @@ func integer(e Expr) (int64, bool) {
 	return e.n.rat.Num().Int64(), true
 }
 func sorted(es []Expr) {
-	sort.Slice(es, func(i, j int) bool { return es[i].String() < es[j].String() })
+	sort.Slice(es, func(i, j int) bool { return structuralLess(es[i], es[j]) })
+}
+func structuralLess(a, b Expr) bool {
+	if a.Kind() != b.Kind() {
+		return a.Kind() < b.Kind()
+	}
+	if a.Kind() == Number {
+		return a.n.rat.Cmp(b.n.rat) < 0
+	}
+	if a.Name() != b.Name() {
+		return a.Name() < b.Name()
+	}
+	for i := 0; i < min(len(a.n.args), len(b.n.args)); i++ {
+		if a.n.args[i].Equal(b.n.args[i]) {
+			continue
+		}
+		return structuralLess(a.n.args[i], b.n.args[i])
+	}
+	return len(a.n.args) < len(b.n.args)
 }
 func (c *Context) Neg(e Expr) Expr    { return c.Mul(c.Int(-1), e) }
 func (c *Context) Sub(a, b Expr) Expr { return c.Add(a, c.Neg(b)) }
