@@ -4,8 +4,11 @@ import (
 	"math"
 	"math/big"
 	"math/rand"
+	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"unsafe"
 )
 
 func TestCanonical(t *testing.T) {
@@ -234,4 +237,69 @@ func BenchmarkPolynomial(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		_, _ = c.AsPolynomial(e, x)
 	}
+}
+
+func BenchmarkInternHit(b *testing.B) {
+	c := New()
+	x := c.Symbol("x")
+	c.Call("f", x)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		c.Call("f", x)
+	}
+	b.ReportMetric(float64(unsafe.Sizeof(node{})), "node-bytes")
+}
+
+func BenchmarkInternMissBatch(b *testing.B) {
+	const batch = 256
+	names := make([]string, batch)
+	for i := range names {
+		names[i] = "symbol_" + strconv.Itoa(i)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		c := New()
+		for _, name := range names {
+			c.Symbol(name)
+		}
+	}
+	b.ReportMetric(float64(unsafe.Sizeof(node{})), "node-bytes")
+	b.ReportMetric(batch, "nodes/op")
+}
+
+func BenchmarkInternHitParallel(b *testing.B) {
+	c := New()
+	x := c.Symbol("x")
+	c.Call("f", x)
+	b.ReportAllocs()
+	b.SetParallelism(1)
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			c.Call("f", x)
+		}
+	})
+}
+
+func BenchmarkInternDistinctParallel(b *testing.B) {
+	const distinct = 256
+	c := New()
+	args := make([]Expr, distinct)
+	for i := range args {
+		args[i] = c.Symbol("x_" + strconv.Itoa(i))
+		c.Call("f", args[i])
+	}
+	var goroutineID atomic.Uint64
+	b.ReportAllocs()
+	b.SetParallelism(1)
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		i := int(goroutineID.Add(1))
+		for pb.Next() {
+			c.Call("f", args[i&(distinct-1)])
+			i++
+		}
+	})
 }

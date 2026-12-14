@@ -32,4 +32,20 @@ Environment: Go 1.25.4, darwin/arm64, Apple M4, benchmark GOMAXPROCS=10. Three d
 | Parse | 14,842 ns/op | 10,876 ns/op | 628 / 598 allocs/op | 13,132 / 13,662 B/op |
 | DiffWarm | 21,052 ns/op | 16,491 ns/op | 881 / 837 allocs/op | 16,255 / 17,276 B/op |
 
-The short local sample indicates lower latency and fewer allocation events for these two workloads, while bytes allocated increased by about 4% for Parse and 6% for DiffWarm. This is an internal before/after observation, not a release benchmark or a comparison with another CAS. The full 0.0.2 profiling and allocation-layout roadmap item remains open.
+The short local sample indicates lower latency and fewer allocation events for these two workloads, while bytes allocated increased by about 4% for Parse and 6% for DiffWarm. This is an internal before/after observation, not a release benchmark or a comparison with another CAS. The dedicated interning and allocation-layout evaluation was completed separately below.
+
+## 0.0.2 interning profile and synchronization decision
+
+Environment: Go 1.25.4, darwin/arm64, Apple M4, benchmark GOMAXPROCS=10. Five default-duration samples per retained baseline and prototype; medians below. Names for the 256-node miss batch were prepared outside the timed region. CPU, allocation and mutex profiles were captured with Go's benchmark profile flags; this local Go distribution did not include the `pprof` reporting tool, so no unobserved stack attribution is claimed.
+
+| Workload | Single mutex retained | `RWMutex` prototype | 16-shard prototype |
+|---|---:|---:|---:|
+| Intern existing node, sequential | 19.41 ns/op | 18.51 ns/op | 20.44 ns/op |
+| Intern existing node, parallel same key | 87.65 ns/op | 108.1 ns/op | 87.93 ns/op |
+| Intern existing nodes, parallel 256 keys | 97.73 ns/op | not measured | 49.88 ns/op |
+| Create 256 symbols | 23.798 µs/op | 25.413 µs/op | 25.682 µs/op |
+| Parse in a fresh context | 10.950 µs/op | not measured | 11.486 µs/op |
+
+The retained hit paths allocate zero bytes. `unsafe.Sizeof(node{})` is 112 bytes on this target. The fresh 256-symbol batch uses 68,088 B and 528 allocations, about 266 B and 2.06 allocations per retained node including map/bucket overhead. Sixteen shards reduced distinct-key contention by about 49% but increased sequential hit time by about 5%, new-node batch time by about 8%, and fresh-context Parse time by about 5%; it also spread storage over more maps. Eight shards used all eight buckets in the fixture but showed no throughput benefit, consistent with cache-line contention between adjacent locks. `RWMutex` worsened the parallel same-key case by about 23%.
+
+Decision: retain the single mutex, context-local node IDs and ordinary Go allocation for 0.0.2. Keep the four interning benchmarks as regression baselines. Revisit sharding or an arena only with a representative long-lived shared-context workload and end-to-end gain, rather than a single favorable microbenchmark.

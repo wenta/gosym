@@ -9,6 +9,7 @@
 - Added repository ignores for generated build, coverage, profiling and local-tool artifacts.
 - Added GitHub Actions gates for formatting, tests, vet, native smoke checks, the race detector, parser fuzzing and cross-builds.
 - Added typed library errors with stable categories for unsupported operations, undefined results, exhausted budgets, malformed inputs and context mismatches, including parser byte offsets and `errors.Is`/`errors.As` support.
+- Added allocation and concurrency benchmarks for interning. Profiling retained the single-mutex, ordinary-allocation design after `RWMutex` and sharded prototypes showed unfavorable end-to-end tradeoffs; measurements and rejected alternatives are documented.
 
 ## 0.0.1 — initial development snapshot
 
