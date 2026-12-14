@@ -23,6 +23,6 @@ CLI / native Go API
 - Exact power folding capped at 1024 exponent magnitude and estimated 65536 bits; larger powers remain symbolic. Other operations do not yet have comprehensive bit/node/time ceilings.
 - Input is capped at 16 KiB, parser recursion at 128; expansion uses a term-pair budget, polynomial degrees capped at 256. These are not a complete resource sandbox.
 - Future packages should separate expression IR, domain system, algebra, calculus, matrices and optimization as their APIs mature. Do not introduce empty placeholder packages.
-- Error-returning methods handle unsupported maths; invalid/foreign expression handles currently panic as API contract violations. Add typed errors and explicit context imports in 0.0.2.
+- Error-returning methods classify unsupported mathematics, undefined results, exhausted budgets and malformed inputs with `*gosym.Error`; callers can use `errors.Is` with the stable category values. Invalid or foreign expression handles remain API contract violations and panic with a typed context-mismatch error. Explicit context imports remain planned for 0.0.2.
 - Unknown functions remain symbolic. Real float evaluation does not support complex results, guaranteed intervals or arbitrary precision transcendentals. No assumption engine yet.
 - Build/test/runtime use Go only. Race detector is a diagnostic exception because the host toolchain may require CGO; it is not linked into the product.

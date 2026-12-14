@@ -1,7 +1,6 @@
 package gosym
 
 import (
-	"fmt"
 	"math"
 	"math/big"
 	"sort"
@@ -12,7 +11,7 @@ import (
 func (c *Context) Diff(e, x Expr) (Expr, error) {
 	c.check(e, x)
 	if x.Kind() != Symbol {
-		return Expr{}, fmt.Errorf("differentiation variable must be a symbol")
+		return Expr{}, newError(ErrorMalformed, "differentiate", "variable must be a symbol")
 	}
 	memo := map[Expr]Expr{}
 	var d func(Expr) (Expr, error)
@@ -23,7 +22,7 @@ func (c *Context) Diff(e, x Expr) (Expr, error) {
 		var r Expr
 		switch a.Kind() {
 		case Undefined:
-			return Expr{}, fmt.Errorf("derivative of undefined expression")
+			return Expr{}, newError(ErrorUndefined, "differentiate", "undefined expression")
 		case Number:
 			r = c.Int(0)
 		case Symbol:
@@ -67,12 +66,12 @@ func (c *Context) Diff(e, x Expr) (Expr, error) {
 				return Expr{}, err
 			}
 			if !isNum(dp, 0) {
-				return Expr{}, fmt.Errorf("variable exponent differentiation not supported")
+				return Expr{}, newError(ErrorUnsupported, "differentiate", "variable exponent")
 			}
 			r = c.Mul(p, c.Pow(b, c.Sub(p, c.Int(1))), db)
 		case Function:
 			if len(a.n.args) != 1 {
-				return Expr{}, fmt.Errorf("unsupported derivative: %s", a.Name())
+				return Expr{}, errorf(ErrorUnsupported, "differentiate", "function arity for %s", a.Name())
 			}
 			u := a.n.args[0]
 			du, err := d(u)
@@ -99,11 +98,11 @@ func (c *Context) Diff(e, x Expr) (Expr, error) {
 			case "cosh":
 				r = c.Call("sinh", u)
 			default:
-				return Expr{}, fmt.Errorf("unsupported derivative: %s", a.Name())
+				return Expr{}, errorf(ErrorUnsupported, "differentiate", "function %s", a.Name())
 			}
 			r = c.Mul(r, du)
 		default:
-			return Expr{}, fmt.Errorf("invalid expression")
+			return Expr{}, newError(ErrorMalformed, "differentiate", "invalid expression")
 		}
 		memo[a] = r
 		return r, nil
@@ -117,7 +116,7 @@ func (c *Context) Substitute(e Expr, replacements map[Expr]Expr) Expr {
 	for k, v := range replacements {
 		c.check(k, v)
 		if k.Kind() != Symbol {
-			panic("gosym: substitution key must be symbol")
+			panic(newError(ErrorMalformed, "substitute", "replacement key must be a symbol"))
 		}
 	}
 	memo := map[Expr]Expr{}
@@ -181,7 +180,7 @@ func (c *Context) EvalExact(e Expr, values map[Expr]Expr) (*big.Rat, error) {
 	if n, ok := r.Rational(); ok {
 		return n, nil
 	}
-	return nil, fmt.Errorf("not an exact rational: %s", r)
+	return nil, errorf(ErrorUnsupported, "evaluate exact", "result is not rational: %s", r)
 }
 
 // EvalFloat evaluates in the real float64 domain; non-finite results are errors.
@@ -201,10 +200,10 @@ func (c *Context) EvalFloat(e Expr, values map[string]float64) (float64, error) 
 			var ok bool
 			v, ok = values[a.Name()]
 			if !ok {
-				return 0, fmt.Errorf("missing value for %s", a.Name())
+				return 0, errorf(ErrorMalformed, "evaluate float", "missing value for %s", a.Name())
 			}
 		case Undefined:
-			return 0, fmt.Errorf("undefined expression")
+			return 0, newError(ErrorUndefined, "evaluate float", "undefined expression")
 		default:
 			args := make([]float64, len(a.n.args))
 			for i, b := range a.n.args {
@@ -228,7 +227,7 @@ func (c *Context) EvalFloat(e Expr, values map[string]float64) (float64, error) 
 				v = math.Pow(args[0], args[1])
 			case Function:
 				if len(args) != 1 {
-					return 0, fmt.Errorf("unsupported function arity: %s", a.Name())
+					return 0, errorf(ErrorUnsupported, "evaluate float", "function arity for %s", a.Name())
 				}
 				n := args[0]
 				switch a.Name() {
@@ -249,14 +248,14 @@ func (c *Context) EvalFloat(e Expr, values map[string]float64) (float64, error) 
 				case "cosh":
 					v = math.Cosh(n)
 				default:
-					return 0, fmt.Errorf("unsupported function: %s", a.Name())
+					return 0, errorf(ErrorUnsupported, "evaluate float", "function %s", a.Name())
 				}
 			default:
-				return 0, fmt.Errorf("invalid expression")
+				return 0, newError(ErrorMalformed, "evaluate float", "invalid expression")
 			}
 		}
 		if math.IsNaN(v) || math.IsInf(v, 0) {
-			return 0, fmt.Errorf("non-finite real result for %s", a)
+			return 0, errorf(ErrorUndefined, "evaluate float", "non-finite real result for %s", a)
 		}
 		memo[a] = v
 		return v, nil
@@ -269,7 +268,7 @@ func (c *Context) EvalFloat(e Expr, values map[string]float64) (float64, error) 
 func (c *Context) Expand(e Expr, budget int) (Expr, error) {
 	c.check(e)
 	if budget <= 0 {
-		return Expr{}, fmt.Errorf("expansion budget must be positive")
+		return Expr{}, newError(ErrorMalformed, "expand", "budget must be positive")
 	}
 	memo := map[Expr]Expr{}
 	mul := func(a, b Expr) (Expr, error) {
@@ -281,7 +280,7 @@ func (c *Context) Expand(e Expr, budget int) (Expr, error) {
 			bs = b.n.args
 		}
 		if len(as) > budget/len(bs) {
-			return Expr{}, fmt.Errorf("expansion budget exceeded")
+			return Expr{}, newError(ErrorBudgetExceeded, "expand", "term-pair budget exceeded")
 		}
 		budget -= len(as) * len(bs)
 		terms := make([]Expr, 0, len(as)*len(bs))
@@ -320,7 +319,7 @@ func (c *Context) Expand(e Expr, budget int) (Expr, error) {
 			n, ok := integer(args[1])
 			if ok && n >= 0 && args[0].Kind() == Sum {
 				if n > int64(budget) {
-					return Expr{}, fmt.Errorf("expansion budget exceeded")
+					return Expr{}, newError(ErrorBudgetExceeded, "expand", "power budget exceeded")
 				}
 				r = c.Int(1)
 				for i := int64(0); i < n; i++ {

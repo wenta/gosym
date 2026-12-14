@@ -1,7 +1,6 @@
 package gosym
 
 import (
-	"fmt"
 	"math/big"
 	"strings"
 )
@@ -17,7 +16,7 @@ type parser struct {
 
 func (c *Context) Parse(s string) (Expr, error) {
 	if len(s) > MaxInputBytes {
-		return Expr{}, fmt.Errorf("input exceeds %d bytes", MaxInputBytes)
+		return Expr{}, errorf(ErrorMalformed, "parse", "input exceeds %d bytes", MaxInputBytes)
 	}
 	p := parser{c: c, s: s}
 	e, err := p.expr(0)
@@ -37,7 +36,9 @@ func (c *Context) MustParse(s string) Expr {
 	}
 	return e
 }
-func (p *parser) err(s string) error { return fmt.Errorf("parse at byte %d: %s", p.i, s) }
+func (p *parser) err(s string) error {
+	return &Error{Kind: ErrorMalformed, Op: "parse", Message: s, Offset: p.i, HasOffset: true}
+}
 func (p *parser) space() {
 	for p.i < len(p.s) && strings.ContainsRune(" \t\r\n", rune(p.s[p.i])) {
 		p.i++

@@ -1,7 +1,6 @@
 package gosym
 
 import (
-	"fmt"
 	"math/big"
 )
 
@@ -45,7 +44,7 @@ func (p Polynomial) Mul(q Polynomial) (Polynomial, error) {
 	}
 	n := p.Degree() + q.Degree()
 	if n > MaxPolynomialDegree {
-		return Polynomial{}, fmt.Errorf("polynomial degree limit")
+		return Polynomial{}, newError(ErrorBudgetExceeded, "polynomial multiply", "degree limit exceeded")
 	}
 	cs := zeroes(n + 1)
 	for i, a := range p.coeff {
@@ -57,7 +56,7 @@ func (p Polynomial) Mul(q Polynomial) (Polynomial, error) {
 }
 func (p Polynomial) DivRem(q Polynomial) (Polynomial, Polynomial, error) {
 	if q.Degree() < 0 {
-		return Polynomial{}, Polynomial{}, fmt.Errorf("polynomial division by zero")
+		return Polynomial{}, Polynomial{}, newError(ErrorUndefined, "polynomial divide", "division by zero polynomial")
 	}
 	if p.Degree() < q.Degree() {
 		return Polynomial{}, p, nil
@@ -93,7 +92,7 @@ func (p Polynomial) GCD(q Polynomial) Polynomial {
 func (c *Context) AsPolynomial(e, x Expr) (Polynomial, error) {
 	c.check(e, x)
 	if x.Kind() != Symbol {
-		return Polynomial{}, fmt.Errorf("variable must be a symbol")
+		return Polynomial{}, newError(ErrorMalformed, "as polynomial", "variable must be a symbol")
 	}
 	memo := map[Expr]Polynomial{}
 	var convert func(Expr) (Polynomial, error)
@@ -107,7 +106,7 @@ func (c *Context) AsPolynomial(e, x Expr) (Polynomial, error) {
 			p = poly([]*big.Rat{a.n.rat})
 		case Symbol:
 			if !a.Equal(x) {
-				return p, fmt.Errorf("non-rational coefficient: %s", a)
+				return p, errorf(ErrorUnsupported, "as polynomial", "non-rational coefficient: %s", a)
 			}
 			p = poly([]*big.Rat{new(big.Rat), big.NewRat(1, 1)})
 		case Sum, Product:
@@ -130,8 +129,11 @@ func (c *Context) AsPolynomial(e, x Expr) (Polynomial, error) {
 			}
 		case Power:
 			n, ok := integer(a.n.args[1])
-			if !ok || n < 0 || n > MaxPolynomialDegree {
-				return p, fmt.Errorf("unsupported polynomial exponent")
+			if !ok || n < 0 {
+				return p, newError(ErrorUnsupported, "as polynomial", "exponent is not a supported nonnegative integer")
+			}
+			if n > MaxPolynomialDegree {
+				return p, newError(ErrorBudgetExceeded, "as polynomial", "degree limit exceeded")
 			}
 			q, err := convert(a.n.args[0])
 			if err != nil {
@@ -154,7 +156,7 @@ func (c *Context) AsPolynomial(e, x Expr) (Polynomial, error) {
 				}
 			}
 		default:
-			return p, fmt.Errorf("not a polynomial: %s", a)
+			return p, errorf(ErrorUnsupported, "as polynomial", "not a polynomial: %s", a)
 		}
 		memo[a] = p
 		return p, nil
@@ -177,7 +179,7 @@ func (p Polynomial) Expr(c *Context, x Expr) Expr {
 func (p Polynomial) RationalRootsLowDegree() ([]*big.Rat, error) {
 	switch p.Degree() {
 	case -1:
-		return nil, fmt.Errorf("zero polynomial has infinitely many roots")
+		return nil, newError(ErrorUnsupported, "rational roots", "zero polynomial has infinitely many roots")
 	case 0:
 		return nil, nil
 	case 1:
@@ -205,6 +207,6 @@ func (p Polynomial) RationalRootsLowDegree() ([]*big.Rat, error) {
 		}
 		return []*big.Rat{r1, r2}, nil
 	default:
-		return nil, fmt.Errorf("only degree <= 2 supported")
+		return nil, newError(ErrorUnsupported, "rational roots", "only degree <= 2 is supported")
 	}
 }

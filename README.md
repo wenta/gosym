@@ -46,7 +46,9 @@ func main() {
 }
 ```
 
-Expressions belong to one context. Structural equality is `a.Equal(b)` within that context; this is **not** a general mathematical equivalence test. Repeated structurally identical expressions share storage. `Rational` and `Args` return defensive copies. Contexts are safe for concurrent calls but retain interned nodes until the context is collected. Do not copy a Context by value. Passing invalid or foreign expressions to constructors is a programmer error (panic); parser and unsupported mathematical operations return errors. `MustParse` is for trusted expressions.
+Expressions belong to one context. Structural equality is `a.Equal(b)` within that context; this is **not** a general mathematical equivalence test. Repeated structurally identical expressions share storage. `Rational` and `Args` return defensive copies. Contexts are safe for concurrent calls but retain interned nodes until the context is collected. Do not copy a Context by value. Passing invalid or foreign expressions to constructors is a programmer error (typed panic); parser and mathematical operations return classified errors. `MustParse` is for trusted expressions.
+
+Errors can be classified with standard `errors.Is` against `ErrUnsupported`, `ErrUndefined`, `ErrBudgetExceeded`, `ErrMalformed` and `ErrContextMismatch`. Use `errors.As` with `*gosym.Error` for the operation, diagnostic message and parser byte offset. Unsupported means GoSym has no result algorithm for the requested case; undefined means the operation has no valid value in its documented domain. Neither category should be treated as an empty solution set or a valid numeric result.
 
 ## Scope and semantics
 

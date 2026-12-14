@@ -95,7 +95,7 @@ func (c *Context) NodeCount() int { c.mu.Lock(); defer c.mu.Unlock(); return c.c
 func (c *Context) check(es ...Expr) {
 	for _, e := range es {
 		if e.n == nil || e.n.owner != c {
-			panic("gosym: invalid expression or foreign context")
+			panic(newError(ErrorContextMismatch, "expression", "invalid expression or foreign context"))
 		}
 	}
 }
@@ -173,13 +173,13 @@ func sameNode(n *node, k Kind, name string, r *big.Rat, args []Expr) bool {
 func (c *Context) Int(v int64) Expr { return c.Rat(new(big.Rat).SetInt64(v)) }
 func (c *Context) Rat(r *big.Rat) Expr {
 	if r == nil {
-		panic("gosym: nil rational")
+		panic(newError(ErrorMalformed, "rational", "nil value"))
 	}
 	return c.intern(Number, "", new(big.Rat).Set(r), nil)
 }
 func (c *Context) Symbol(name string) Expr {
 	if !validName(name) {
-		panic("gosym: invalid symbol name")
+		panic(newError(ErrorMalformed, "symbol", "invalid name"))
 	}
 	return c.intern(Symbol, name, nil, nil)
 }
@@ -368,7 +368,7 @@ func (c *Context) Pow(a, b Expr) Expr {
 func (c *Context) Call(name string, args ...Expr) Expr {
 	c.check(args...)
 	if !validName(name) {
-		panic("gosym: invalid function name")
+		panic(newError(ErrorMalformed, "function", "invalid name"))
 	}
 	for _, a := range args {
 		if a.Kind() == Undefined {

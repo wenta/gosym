@@ -8,6 +8,7 @@
 - Added independent tests for construction-order determinism, cross-context hash stability, lazy formatting and structural payload separation.
 - Added repository ignores for generated build, coverage, profiling and local-tool artifacts.
 - Added GitHub Actions gates for formatting, tests, vet, native smoke checks, the race detector, parser fuzzing and cross-builds.
+- Added typed library errors with stable categories for unsupported operations, undefined results, exhausted budgets, malformed inputs and context mismatches, including parser byte offsets and `errors.Is`/`errors.As` support.
 
 ## 0.0.1 — initial development snapshot
 
