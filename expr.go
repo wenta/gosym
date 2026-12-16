@@ -25,6 +25,8 @@ const (
 	Function
 	Undefined
 	Constant
+	Binder
+	NonCommProduct
 )
 
 // Canonical symbolic constant names.
@@ -287,6 +289,150 @@ func (c *Context) Infinity() Expr    { return c.intern(Constant, ConstInfinity, 
 func (c *Context) NegInfinity() Expr { return c.intern(Constant, ConstNegInfinity, nil, nil, nil) }
 func (c *Context) ComplexInfinity() Expr {
 	return c.intern(Constant, ConstComplexInfinity, nil, nil, nil)
+}
+
+// Bind constructs a binder expression (e.g. "lambda", "sum", "integral")
+// binding the symbol bound over body.
+func (c *Context) Bind(kindName string, bound, body Expr) Expr {
+	c.check(bound, body)
+	if !validName(kindName) {
+		panic(newError(ErrorMalformed, "binder", "invalid binder name"))
+	}
+	if bound.Kind() != Symbol {
+		panic(newError(ErrorMalformed, "binder", "bound variable must be a symbol"))
+	}
+	return c.intern(Binder, kindName, nil, nil, []Expr{bound, body})
+}
+
+// Lambda constructs a lambda abstraction binding param over body.
+func (c *Context) Lambda(param, body Expr) Expr {
+	return c.Bind("lambda", param, body)
+}
+
+// NonCommMul constructs an order-preserving noncommutative product, separated
+// from commutative scalar multiplication. Scalar rational factors are combined
+// at the front while non-scalar factors strictly retain their given order.
+func (c *Context) NonCommMul(es ...Expr) Expr {
+	c.check(es...)
+	var flat []Expr
+	for _, e := range es {
+		if e.Kind() == Undefined {
+			return e
+		}
+		if e.Kind() == NonCommProduct {
+			flat = append(flat, e.n.args...)
+		} else {
+			flat = append(flat, e)
+		}
+	}
+	r := big.NewRat(1, 1)
+	var factors []Expr
+	for _, e := range flat {
+		if e.Kind() == Number {
+			r.Mul(r, e.n.ratView())
+			continue
+		}
+		factors = append(factors, e)
+	}
+	if r.Sign() == 0 {
+		return c.Int(0)
+	}
+	if len(factors) == 0 {
+		return c.Rat(r)
+	}
+	if r.Cmp(big.NewRat(1, 1)) == 0 {
+		if len(factors) == 1 {
+			return factors[0]
+		}
+		return c.intern(NonCommProduct, "", nil, nil, factors)
+	}
+	out := make([]Expr, 0, len(factors)+1)
+	out = append(out, c.Rat(r))
+	out = append(out, factors...)
+	return c.intern(NonCommProduct, "", nil, nil, out)
+}
+
+// AlphaEqual reports whether a and b are structurally equal modulo consistent
+// renaming of bound variables in Binder expressions.
+func (c *Context) AlphaEqual(a, b Expr) bool {
+	c.check(a, b)
+	return alphaEqual(a, b, nil, nil, 0)
+}
+
+func alphaEqual(a, b Expr, envA, envB map[Expr]int, depth int) bool {
+	if len(envA) == 0 && len(envB) == 0 && a.Equal(b) {
+		return true
+	}
+	if a.Kind() != b.Kind() || a.Name() != b.Name() {
+		if a.Kind() == Symbol && b.Kind() == Symbol {
+			da, okA := envA[a]
+			db, okB := envB[b]
+			if okA || okB {
+				return okA && okB && da == db
+			}
+			return a.Equal(b)
+		}
+		return false
+	}
+	switch a.Kind() {
+	case Number, Constant, Undefined:
+		return a.Equal(b)
+	case Symbol:
+		da, okA := envA[a]
+		db, okB := envB[b]
+		if okA || okB {
+			return okA && okB && da == db
+		}
+		return a.Equal(b)
+	case Binder:
+		if len(a.n.args) != 2 || len(b.n.args) != 2 {
+			return false
+		}
+		nextA := make(map[Expr]int, len(envA)+1)
+		for k, v := range envA {
+			nextA[k] = v
+		}
+		nextB := make(map[Expr]int, len(envB)+1)
+		for k, v := range envB {
+			nextB[k] = v
+		}
+		nextA[a.n.args[0]] = depth + 1
+		nextB[b.n.args[0]] = depth + 1
+		return alphaEqual(a.n.args[1], b.n.args[1], nextA, nextB, depth+1)
+	default:
+		if len(a.n.args) != len(b.n.args) {
+			return false
+		}
+		if a.Kind() == Sum || a.Kind() == Product {
+			used := make([]bool, len(b.n.args))
+			var matchComm func(int) bool
+			matchComm = func(i int) bool {
+				if i == len(a.n.args) {
+					return true
+				}
+				for j := range b.n.args {
+					if used[j] {
+						continue
+					}
+					if alphaEqual(a.n.args[i], b.n.args[j], envA, envB, depth) {
+						used[j] = true
+						if matchComm(i + 1) {
+							return true
+						}
+						used[j] = false
+					}
+				}
+				return false
+			}
+			return matchComm(0)
+		}
+		for i := range a.n.args {
+			if !alphaEqual(a.n.args[i], b.n.args[i], envA, envB, depth) {
+				return false
+			}
+		}
+		return true
+	}
 }
 
 func isReservedConstantName(s string) bool {
@@ -841,6 +987,14 @@ func format(e Expr) string {
 			s[i] = a.String()
 		}
 		return n.name + "(" + strings.Join(s, ", ") + ")"
+	case Binder:
+		return n.name + "(" + n.args[0].String() + ", " + n.args[1].String() + ")"
+	case NonCommProduct:
+		s := make([]string, len(n.args))
+		for i, a := range n.args {
+			s[i] = a.String()
+		}
+		return "ncmul(" + strings.Join(s, ", ") + ")"
 	}
 	return strconv.Itoa(int(n.kind))
 }

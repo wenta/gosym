@@ -5,12 +5,12 @@ Reference surface: SymPy 1.14 documentation. This matrix is qualitative, not a m
 | Area | Status | Implemented / gap | Next milestone |
 |---|---|---|---|
 | Integer/rational | Partial | Specialized exact integer (`*big.Int`) and reduced rational (`*big.Rat`), symbolic constants `pi`/`E`/`I`, extended `oo`/`-oo`/`zoo`/`nan` semantics; capped power folding; exact algebraic numbers planned for 0.3 | 0.3 |
-| Symbolic core | Partial | Commutative scalar DAG, structural equality and hash-bucket interning, stable structural ordering, lazy text, typed failure categories, context cancellation and unified operation budgets, versioned DAG JSON interchange, cross-context `Import`, SHA-256 fingerprints, Add/Mul/Pow | 0.0.3–0.0.4 |
+| Symbolic core | Partial | Commutative scalar DAG, `Binder` (`Lambda`, `FreeSymbols`/`BoundSymbols`, `AlphaEqual`), `NonCommProduct` (`NonCommMul`), structural equality and hash-bucket interning, stable structural ordering, lazy text, typed failure categories, context cancellation and unified operation budgets, versioned DAG JSON interchange, cross-context `Import`, SHA-256 fingerprints, Add/Mul/Pow | 0.1 |
 | Parsing | Partial | Lexer tokens with byte spans, explicit infix (default) and optional implicit multiplication mode, ASCII, finite and scientific decimals, functions, safe byte/token/depth/digit/exponent limits | 0.1 |
 | Printing | Partial | Canonical text, no LaTeX | 0.1 |
-| Simplification | Partial | Folding, like terms, positive powers; no general simplify | 0.0.4 |
+| Simplification | Partial | Folding, like terms, positive powers, domain-aware `Simplify` (`ModeStrict`/`ModeFormal`), `RuleRegistry` fixed-point engine with trace/cycle detection, `Collect`, `CombineFractions`, `Cancel`, `RationalizeDenominator`, power/log/trig identity rules | 0.1 |
 | Assumptions | Partial | Tri-state (`True`/`False`/`Unknown`) properties (`finite`, `integer`, `rational`, `real`, `complex`, `zero`/`nonzero`, `positive`/`negative`, `even`/`odd`), deductive closure with consistency checks, isolated context-local assumptions and nested `Scope`, sign/parity inference, `ModeStrict`/`ModeFormal` `Simplify` with `ConditionalResult` | 0.0.4 |
-| Substitution | Partial | Simultaneous symbol replacements; no matching | 0.0.4 |
+| Substitution | Partial | Capture-avoiding simultaneous symbol replacement, structural `SubstituteAll`, `SubstituteOrdered`, pattern AST (`Wild`, `WildSeq`, AC/ordered matching) and `Replace` | 0.1 |
 | Differentiation | Partial | Elementary chain/product/power rules, no variable exponents | 0.1 |
 | Integration | Missing | No integral API | 0.1/0.8 |
 | Polynomials | Partial | Q[x], <=256 degree, add/mul/divrem/GCD | 0.2 |

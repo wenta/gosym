@@ -178,19 +178,21 @@ func (c *Context) SubstituteContext(ctx context.Context, e Expr, replacements ma
 		return Expr{}, err
 	}
 	memo := map[Expr]Expr{}
-	var visit func(Expr, int) (Expr, error)
-	visit = func(a Expr, depth int) (Expr, error) {
+	var visit func(Expr, map[Expr]Expr, int) (Expr, error)
+	visit = func(a Expr, repl map[Expr]Expr, depth int) (Expr, error) {
 		if err := bs.checkDepth(depth); err != nil {
 			return Expr{}, err
 		}
-		if r, ok := replacements[a]; ok {
+		if r, ok := repl[a]; ok {
 			if err := bs.checkExprBits(r); err != nil {
 				return Expr{}, err
 			}
 			return r, nil
 		}
-		if r, ok := memo[a]; ok {
-			return r, nil
+		if len(repl) == len(replacements) {
+			if r, ok := memo[a]; ok {
+				return r, nil
+			}
 		}
 		if err := bs.visitNode(); err != nil {
 			return Expr{}, err
@@ -201,12 +203,58 @@ func (c *Context) SubstituteContext(ctx context.Context, e Expr, replacements ma
 		if err := bs.checkExprBits(a); err != nil {
 			return Expr{}, err
 		}
+		if a.Kind() == Binder {
+			param, body := a.n.args[0], a.n.args[1]
+			// Shadow bound variable inside body.
+			innerRepl := make(map[Expr]Expr, len(repl))
+			for k, v := range repl {
+				if !k.Equal(param) {
+					innerRepl[k] = v
+				}
+			}
+			if len(innerRepl) == 0 {
+				return a, nil
+			}
+			// Check whether param would be captured by any free symbol in an active replacement.
+			bodyFree := c.freeSymbolSet(body)
+			captured := false
+			avoid := map[string]bool{param.Name(): true}
+			for s := range bodyFree {
+				avoid[s.Name()] = true
+			}
+			for k, v := range innerRepl {
+				if !bodyFree[k] {
+					continue
+				}
+				vFree := c.freeSymbolSet(v)
+				for s := range vFree {
+					avoid[s.Name()] = true
+					if s.Equal(param) {
+						captured = true
+					}
+				}
+			}
+			newParam := param
+			if captured {
+				newParam = c.freshSymbol(param.Name(), avoid)
+				innerRepl[param] = newParam
+			}
+			newBody, err := visit(body, innerRepl, depth+1)
+			if err != nil {
+				return Expr{}, err
+			}
+			r := c.Bind(a.Name(), newParam, newBody)
+			if err := bs.checkNodes(); err != nil {
+				return Expr{}, err
+			}
+			return r, nil
+		}
 		if len(a.n.args) == 0 {
 			return a, nil
 		}
 		args := a.Args()
 		for i, b := range args {
-			v, err := visit(b, depth+1)
+			v, err := visit(b, repl, depth+1)
 			if err != nil {
 				return Expr{}, err
 			}
@@ -219,10 +267,35 @@ func (c *Context) SubstituteContext(ctx context.Context, e Expr, replacements ma
 		if err := bs.checkNodes(); err != nil {
 			return Expr{}, err
 		}
-		memo[a] = r
+		if len(repl) == len(replacements) {
+			memo[a] = r
+		}
 		return r, nil
 	}
-	return visit(e, 1)
+	return visit(e, replacements, 1)
+}
+
+func (c *Context) freshSymbol(base string, avoid map[string]bool) Expr {
+	for i := 1; ; i++ {
+		cand := base + "_" + itoa(i)
+		if !avoid[cand] && validSymbolName(cand) {
+			return c.Symbol(cand)
+		}
+	}
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var buf [20]byte
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(buf[i:])
 }
 
 func (c *Context) rebuild(a Expr, args []Expr) Expr {
@@ -235,22 +308,68 @@ func (c *Context) rebuild(a Expr, args []Expr) Expr {
 		return c.Pow(args[0], args[1])
 	case Function:
 		return c.Call(a.Name(), args...)
+	case Binder:
+		return c.Bind(a.Name(), args[0], args[1])
+	case NonCommProduct:
+		return c.NonCommMul(args...)
 	}
 	return a
 }
 
+func (c *Context) freeSymbolSet(e Expr) map[Expr]bool {
+	out := map[Expr]bool{}
+	var walk func(Expr, map[Expr]int)
+	walk = func(a Expr, bound map[Expr]int) {
+		switch a.Kind() {
+		case Symbol:
+			if bound[a] == 0 {
+				out[a] = true
+			}
+		case Binder:
+			param := a.n.args[0]
+			if bound == nil {
+				bound = map[Expr]int{}
+			}
+			bound[param]++
+			walk(a.n.args[1], bound)
+			bound[param]--
+		default:
+			for _, b := range a.n.args {
+				walk(b, bound)
+			}
+		}
+	}
+	walk(e, nil)
+	return out
+}
+
 func (c *Context) FreeSymbols(e Expr) []Expr {
+	c.check(e)
+	set := c.freeSymbolSet(e)
+	out := make([]Expr, 0, len(set))
+	for s := range set {
+		out = append(out, s)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name() < out[j].Name() })
+	return out
+}
+
+// BoundSymbols returns all unique bound symbols introduced by Binder nodes in e,
+// sorted lexicographically by name.
+func (c *Context) BoundSymbols(e Expr) []Expr {
 	c.check(e)
 	seen := map[Expr]bool{}
 	var out []Expr
 	var walk func(Expr)
 	walk = func(a Expr) {
-		if seen[a] {
+		if a.Kind() == Binder {
+			param := a.n.args[0]
+			if !seen[param] {
+				seen[param] = true
+				out = append(out, param)
+			}
+			walk(a.n.args[1])
 			return
-		}
-		seen[a] = true
-		if a.Kind() == Symbol {
-			out = append(out, a)
 		}
 		for _, b := range a.n.args {
 			walk(b)

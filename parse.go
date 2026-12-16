@@ -395,7 +395,13 @@ func (p *parser) expr(minBP int) (Expr, TokenKind, error) {
 				return Expr{}, TokenEOF, parseSpanError(ErrorMalformed, closeTok.Span, "expected )")
 			}
 			p.next()
-			lhs = p.c.Call(name, args...)
+			if name == "lambda" && len(args) == 2 && args[0].Kind() == Symbol {
+				lhs = p.c.Lambda(args[0], args[1])
+			} else if name == "ncmul" && len(args) >= 1 {
+				lhs = p.c.NonCommMul(args...)
+			} else {
+				lhs = p.c.Call(name, args...)
+			}
 			lastKind = TokenRParen
 		} else {
 			switch name {

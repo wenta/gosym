@@ -57,10 +57,10 @@ This is a capability-led plan, not a calendar promise. Releases are gates, not a
 - Gate: curated singularity/branch corpus; no x/x=1 without condition in strict mode; assumptions must not leak between contexts.
 
 ### 0.0.4 — manipulation
-- [ ] Pattern AST, wildcards, sequence matching, structural replacement, simultaneous and ordered substitution, capture avoidance.
-- [ ] Rule registry with preconditions, priorities, trace and budgets; cycle detection and fixed-point convergence controls.
-- [ ] Collect coefficients, combine fractions, rationalize denominators, cancel with assumptions, power/log/trig identities.
-- [ ] Free/bound symbols and alpha-equivalence for future sums/integrals/lambdas; separate noncommutative expressions from scalar multiplication.
+- [x] Pattern AST, wildcards, sequence matching, structural replacement, simultaneous and ordered substitution, capture avoidance.
+- [x] Rule registry with preconditions, priorities, trace and budgets; cycle detection and fixed-point convergence controls.
+- [x] Collect coefficients, combine fractions, rationalize denominators, cancel with assumptions, power/log/trig identities.
+- [x] Free/bound symbols and alpha-equivalence for future sums/integrals/lambdas; separate noncommutative expressions from scalar multiplication.
 - Gate: rule-level positive/negative tests, 10k deterministic generated algebra identities; no unsupported operation reported as solved.
 
 ### 0.1.0 — elementary mathematics

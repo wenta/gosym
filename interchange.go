@@ -109,6 +109,10 @@ func (c *Context) MarshalDAGContext(ctx context.Context, e Expr, budget Budget) 
 			dn = dagNode{Kind: "power", Args: args}
 		case Function:
 			dn = dagNode{Kind: "function", Name: a.n.name, Args: args}
+		case Binder:
+			dn = dagNode{Kind: "binder", Name: a.n.name, Args: args}
+		case NonCommProduct:
+			dn = dagNode{Kind: "noncomm_product", Args: args}
 		case Undefined:
 			dn = dagNode{Kind: "undefined"}
 		default:
@@ -296,6 +300,13 @@ func (c *Context) UnmarshalDAGContext(ctx context.Context, data []byte, budget B
 			e = c.Pow(args[0], args[1])
 		case "function":
 			e = c.Call(n.Name, args...)
+		case "binder":
+			if args[0].Kind() != Symbol {
+				return Expr{}, errorf(ErrorMalformed, "unmarshal dag", "binder param at node %d must be a symbol", idx)
+			}
+			e = c.Bind(n.Name, args[0], args[1])
+		case "noncomm_product":
+			e = c.NonCommMul(args...)
 		default:
 			return Expr{}, errorf(ErrorMalformed, "unmarshal dag", "unknown node kind %q at node %d", n.Kind, idx)
 		}
@@ -346,6 +357,14 @@ func validateDAGNode(n dagNode, total, idx int) error {
 	case "function":
 		if !validName(n.Name) || n.Num != "" || n.Den != "" {
 			return errorf(ErrorMalformed, "unmarshal dag", "invalid function fields at node %d", idx)
+		}
+	case "binder":
+		if !validName(n.Name) || n.Num != "" || n.Den != "" || len(n.Args) != 2 {
+			return errorf(ErrorMalformed, "unmarshal dag", "invalid binder fields at node %d", idx)
+		}
+	case "noncomm_product":
+		if n.Name != "" || n.Num != "" || n.Den != "" || len(n.Args) == 0 {
+			return errorf(ErrorMalformed, "unmarshal dag", "invalid noncomm_product fields at node %d", idx)
 		}
 	default:
 		return errorf(ErrorMalformed, "unmarshal dag", "unknown node kind %q at node %d", n.Kind, idx)
@@ -423,6 +442,10 @@ func (c *Context) ImportContext(ctx context.Context, e Expr, budget Budget) (Exp
 			r = c.Pow(args[0], args[1])
 		case Function:
 			r = c.Call(a.n.name, args...)
+		case Binder:
+			r = c.Bind(a.n.name, args[0], args[1])
+		case NonCommProduct:
+			r = c.NonCommMul(args...)
 		default:
 			return Expr{}, newError(ErrorMalformed, "import", "invalid expression kind")
 		}

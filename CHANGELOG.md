@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.4 — in progress
+
+- Added `Binder` (`Bind`, `Lambda`) with `FreeSymbols` shadowing, `BoundSymbols`, `AlphaEqual`, and capture-avoiding `Substitute`, plus order-preserving `NonCommProduct` (`NonCommMul`) separated from scalar multiplication (including parser and DAG JSON interchange support).
+- Added Pattern AST (`Exact`, `Wild`, `WildSeq`, `PatAdd`, `PatMul`, `PatNCMul`, `PatPow`, `PatCall`, `PatBind`), backtracking AC and ordered sequence matching, `Replace`, `SubstituteAll`, and `SubstituteOrdered`.
+- Added `RuleRegistry` with deterministic priority ordering, preconditions, execution `Trace`, `Budget`/cancellation, exact cycle detection, and `MaxSteps` fixed-point convergence controls.
+- Added algebraic manipulation operations (`Collect`, `CombineFractions`, `Cancel`, `RationalizeDenominator`) and domain-guarded identity rule sets (`PowerRules`, `LogRules`, `TrigRules`, `IdentityRules`).
+- Added 0.0.4 positive/negative rule tests and 10,000 deterministic generated algebra identity checks (`TestPropertyAlgebraIdentities10k`).
+
 ## 0.0.3 — in progress
 
 - Specialized exact integer (`*big.Int`, `BigInt`, `IsInteger`, `Int64`) vs reduced non-integer rational (`*big.Rat`) storage with canonical equality.

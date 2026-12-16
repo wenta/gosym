@@ -90,3 +90,16 @@ Environment: Go 1.25.4, darwin/arm64, Apple M4, `GOMAXPROCS=10`, CGO disabled fo
 | 0.0.3 gate corpus | PASS (`numbers_test.go`, `assumptions_test.go`, `domain_test.go`: curated singularity/branch corpus, strict `x/x` condition, context/scope isolation) |
 | `FUZZTIME=5s ./run.sh fuzz` | PASS, 437,588 executions on `FuzzParseRoundtrip` (2 workers, 0 crashes) |
 | `CGO_ENABLED=0 go list -m all` | only `gosym.dev/gosym`, zero external dependencies |
+
+## 0.0.4 manipulation validation snapshot
+
+Environment: Go 1.25.4, darwin/arm64, Apple M4, `GOMAXPROCS=10`, CGO disabled for standard test/build runs.
+
+| Check | Result |
+|---|---|
+| `./run.sh all` | PASS (`gofmt`, tests, `go vet`, CLI build and smoke checks) |
+| `./run.sh race` | PASS (`gosym` 10.782s, `cmd/gosym` 1.251s) |
+| `CGO_ENABLED=0 go test -count=1 -cover ./...` | root 79.0%, CLI 78.0% statement coverage |
+| `TestPropertyAlgebraIdentities10k` | PASS, 10,000 deterministic generated algebra identities (`Collect`, `CombineFractions`, `Cancel`, `RationalizeDenominator`, `IdentityRules`) |
+| 0.0.4 gate checks | PASS (rule-level positive/negative tests, unsupported denominator returns `ErrUnsupported`, capture-avoidance, alpha-equivalence, cycle detection) |
+| `CGO_ENABLED=0 go list -m all` | only `gosym.dev/gosym`, zero external dependencies |
