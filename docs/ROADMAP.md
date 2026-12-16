@@ -42,10 +42,10 @@ This is a capability-led plan, not a calendar promise. Releases are gates, not a
 - [x] Replace string-based sort keys with stable structural ordering and hash; avoid eager expansion of DAG text.
 - [x] Profile interning, key allocation and arena layout; evaluate node IDs and sharded locks vs baseline.
 - [x] Introduce typed errors (unsupported, undefined, budget exceeded, malformed, context mismatch).
-- [ ] Add context.Context cancellation and unified per-operation resource budgets (nodes, depth, bits, work, deadline).
-- [ ] Design versioned deterministic DAG JSON interchange with validation, import across contexts and stable fingerprints.
-- [ ] Parser tokens with spans, scientific decimals, optional implicit multiplication (explicit parsing mode), safe limits.
-- [ ] Property tests for round-trip, ownership, immutability, deterministic ordering, concurrency, error paths.
+- [x] Add context.Context cancellation and unified per-operation resource budgets (nodes, depth, bits, work, deadline).
+- [x] Design versioned deterministic DAG JSON interchange with validation, import across contexts and stable fingerprints.
+- [x] Parser tokens with spans, scientific decimals, optional implicit multiplication (explicit parsing mode), safe limits.
+- [x] Property tests for round-trip, ownership, immutability, deterministic ordering, concurrency, error paths.
 - Gate: no parser crashes in bounded 10-minute fuzz campaign; 10k generated round-trips; race clean; benchmark and allocation baseline archived; no dependency growth.
 
 ### 0.0.3 — numbers and assumptions

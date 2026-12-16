@@ -49,3 +49,31 @@ Environment: Go 1.25.4, darwin/arm64, Apple M4, benchmark GOMAXPROCS=10. Five de
 The retained hit paths allocate zero bytes. `unsafe.Sizeof(node{})` is 112 bytes on this target. The fresh 256-symbol batch uses 68,088 B and 528 allocations, about 266 B and 2.06 allocations per retained node including map/bucket overhead. Sixteen shards reduced distinct-key contention by about 49% but increased sequential hit time by about 5%, new-node batch time by about 8%, and fresh-context Parse time by about 5%; it also spread storage over more maps. Eight shards used all eight buckets in the fixture but showed no throughput benefit, consistent with cache-line contention between adjacent locks. `RWMutex` worsened the parallel same-key case by about 23%.
 
 Decision: retain the single mutex, context-local node IDs and ordinary Go allocation for 0.0.2. Keep the four interning benchmarks as regression baselines. Revisit sharding or an arena only with a representative long-lived shared-context workload and end-to-end gain, rather than a single favorable microbenchmark.
+
+## 0.0.2 kernel hardening validation snapshot
+
+Environment: Go 1.25.4, darwin/arm64, Apple M4, `GOMAXPROCS=10`, CGO disabled for standard test/build/fuzz/bench runs.
+
+| Check | Result |
+|---|---|
+| `./run.sh all` | PASS (`gofmt`, tests, `go vet`, CLI build and smoke checks) |
+| `./run.sh race` | PASS (`gosym` 6.968s, `cmd/gosym` 1.216s) |
+| `CGO_ENABLED=0 go test -cover ./...` | root 85.6%, CLI 78.0% statement coverage |
+| `TestPropertyRoundTrip10k` | PASS, 10,000 deterministic generated round-trips (text, DAG JSON, `Import`, SHA-256 fingerprint) |
+| `FUZZTIME=10s ./run.sh fuzz` | PASS, 340,956 executions on `FuzzParseRoundtrip` (2 workers, 0 crashes) |
+| `go test -fuzz=FuzzUnmarshalDAG -fuzztime=5s` | PASS, 205,494 executions (2 workers, 0 crashes) |
+| `CGO_ENABLED=0 go list -m all` | only `gosym.dev/gosym`, zero external dependencies |
+
+Internal benchmark baseline (`CGO_ENABLED=0 go test -run='^$' -bench=. -benchmem -benchtime=200ms`, no comparison to SymPy):
+
+| Benchmark | ns/op | B/op | allocs/op |
+|---|---:|---:|---:|
+| Parse | 14047 | 15888 | 589 |
+| DiffWarm | 17494 | 17437 | 838 |
+| Polynomial | 98133 | 111536 | 4669 |
+| InternHit | 20.22 | 0 | 0 |
+| InternMissBatch (256 nodes) | 25466 | 68088 | 528 |
+| InternHitParallel | 106.8 | 0 | 0 |
+| InternDistinctParallel | 112.2 | 0 | 0 |
+
+Note: the bounded 10-minute parser fuzz campaign listed in the 0.0.2 release gate has not yet been executed in this session (only the 10-second parser fuzz and 5-second DAG JSON fuzz runs above).

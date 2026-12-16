@@ -1,6 +1,7 @@
 package gosym
 
 import (
+	"context"
 	"math/big"
 )
 
@@ -39,6 +40,9 @@ func (p Polynomial) Add(q Polynomial) Polynomial {
 	return poly(cs)
 }
 func (p Polynomial) Mul(q Polynomial) (Polynomial, error) {
+	return p.mulBudget(q, nil)
+}
+func (p Polynomial) mulBudget(q Polynomial, bs *budgetState) (Polynomial, error) {
 	if p.Degree() < 0 || q.Degree() < 0 {
 		return Polynomial{}, nil
 	}
@@ -48,13 +52,37 @@ func (p Polynomial) Mul(q Polynomial) (Polynomial, error) {
 	}
 	cs := zeroes(n + 1)
 	for i, a := range p.coeff {
+		if bs != nil {
+			if err := bs.consumeWork(len(q.coeff)); err != nil {
+				return Polynomial{}, err
+			}
+		}
 		for j, b := range q.coeff {
 			cs[i+j].Add(cs[i+j], new(big.Rat).Mul(a, b))
+			if bs != nil {
+				if err := bs.checkRatBits(cs[i+j]); err != nil {
+					return Polynomial{}, err
+				}
+			}
 		}
 	}
 	return poly(cs), nil
 }
 func (p Polynomial) DivRem(q Polynomial) (Polynomial, Polynomial, error) {
+	return p.DivRemContext(context.Background(), q, Budget{})
+}
+
+// DivRemContext computes exact polynomial quotient and remainder while honoring
+// ctx cancellation and per-operation resource budgets.
+func (p Polynomial) DivRemContext(ctx context.Context, q Polynomial, budget Budget) (Polynomial, Polynomial, error) {
+	bs, err := newBudgetState(ctx, nil, "polynomial divide", budget)
+	if err != nil {
+		return Polynomial{}, Polynomial{}, err
+	}
+	return p.divRemBudget(q, bs)
+}
+
+func (p Polynomial) divRemBudget(q Polynomial, bs *budgetState) (Polynomial, Polynomial, error) {
 	if q.Degree() < 0 {
 		return Polynomial{}, Polynomial{}, newError(ErrorUndefined, "polynomial divide", "division by zero polynomial")
 	}
@@ -67,38 +95,97 @@ func (p Polynomial) DivRem(q Polynomial) (Polynomial, Polynomial, error) {
 		r[i].Set(p.coeff[i])
 	}
 	for k := len(cs) - 1; k >= 0; k-- {
+		if bs != nil {
+			if err := bs.consumeWork(len(q.coeff)); err != nil {
+				return Polynomial{}, Polynomial{}, err
+			}
+		}
 		a := new(big.Rat).Quo(r[k+q.Degree()], q.coeff[q.Degree()])
+		if bs != nil {
+			if err := bs.checkRatBits(a); err != nil {
+				return Polynomial{}, Polynomial{}, err
+			}
+		}
 		cs[k].Set(a)
 		for j, b := range q.coeff {
 			r[k+j].Sub(r[k+j], new(big.Rat).Mul(a, b))
+			if bs != nil {
+				if err := bs.checkRatBits(r[k+j]); err != nil {
+					return Polynomial{}, Polynomial{}, err
+				}
+			}
 		}
 	}
 	return poly(cs), poly(r), nil
 }
+
 func (p Polynomial) GCD(q Polynomial) Polynomial {
+	g, _ := p.GCDContext(context.Background(), q, Budget{})
+	return g
+}
+
+// GCDContext computes the monic polynomial GCD while honoring ctx cancellation
+// and per-operation resource budgets.
+func (p Polynomial) GCDContext(ctx context.Context, q Polynomial, budget Budget) (Polynomial, error) {
+	bs, err := newBudgetState(ctx, nil, "polynomial gcd", budget)
+	if err != nil {
+		return Polynomial{}, err
+	}
 	for q.Degree() >= 0 {
-		_, r, _ := p.DivRem(q)
+		if err := bs.consumeWork(1); err != nil {
+			return Polynomial{}, err
+		}
+		_, r, err := p.divRemBudget(q, bs)
+		if err != nil {
+			return Polynomial{}, err
+		}
 		p, q = q, r
 	}
 	if p.Degree() < 0 {
-		return p
+		return p, nil
 	}
 	cs := zeroes(len(p.coeff))
 	for i, a := range p.coeff {
 		cs[i].Quo(a, p.coeff[p.Degree()])
+		if err := bs.checkRatBits(cs[i]); err != nil {
+			return Polynomial{}, err
+		}
 	}
-	return poly(cs)
+	return poly(cs), nil
 }
+
 func (c *Context) AsPolynomial(e, x Expr) (Polynomial, error) {
+	return c.AsPolynomialContext(context.Background(), e, x, Budget{})
+}
+
+// AsPolynomialContext converts an expression to a univariate polynomial over Q
+// while honoring ctx cancellation and per-operation resource budgets.
+func (c *Context) AsPolynomialContext(ctx context.Context, e, x Expr, budget Budget) (Polynomial, error) {
 	c.check(e, x)
 	if x.Kind() != Symbol {
 		return Polynomial{}, newError(ErrorMalformed, "as polynomial", "variable must be a symbol")
 	}
+	bs, err := newBudgetState(ctx, c, "as polynomial", budget)
+	if err != nil {
+		return Polynomial{}, err
+	}
 	memo := map[Expr]Polynomial{}
-	var convert func(Expr) (Polynomial, error)
-	convert = func(a Expr) (Polynomial, error) {
+	var convert func(Expr, int) (Polynomial, error)
+	convert = func(a Expr, depth int) (Polynomial, error) {
+		if err := bs.checkDepth(depth); err != nil {
+			return Polynomial{}, err
+		}
 		if p, ok := memo[a]; ok {
 			return p, nil
+		}
+		if err := bs.visitNode(); err != nil {
+			return Polynomial{}, err
+		}
+		if err := bs.consumeWork(1); err != nil {
+			return Polynomial{}, err
+		}
+		if err := bs.checkExprBits(a); err != nil {
+			return Polynomial{}, err
 		}
 		var p Polynomial
 		switch a.Kind() {
@@ -114,14 +201,17 @@ func (c *Context) AsPolynomial(e, x Expr) (Polynomial, error) {
 				p = poly([]*big.Rat{big.NewRat(1, 1)})
 			}
 			for _, b := range a.n.args {
-				q, err := convert(b)
+				q, err := convert(b, depth+1)
 				if err != nil {
 					return p, err
 				}
 				if a.Kind() == Sum {
 					p = p.Add(q)
+					if err := bs.checkPolyBits(p); err != nil {
+						return p, err
+					}
 				} else {
-					p, err = p.Mul(q)
+					p, err = p.mulBudget(q, bs)
 					if err != nil {
 						return p, err
 					}
@@ -135,21 +225,21 @@ func (c *Context) AsPolynomial(e, x Expr) (Polynomial, error) {
 			if n > MaxPolynomialDegree {
 				return p, newError(ErrorBudgetExceeded, "as polynomial", "degree limit exceeded")
 			}
-			q, err := convert(a.n.args[0])
+			q, err := convert(a.n.args[0], depth+1)
 			if err != nil {
 				return p, err
 			}
 			p = poly([]*big.Rat{big.NewRat(1, 1)})
 			for n > 0 {
 				if n&1 != 0 {
-					p, err = p.Mul(q)
+					p, err = p.mulBudget(q, bs)
 					if err != nil {
 						return p, err
 					}
 				}
 				n /= 2
 				if n > 0 {
-					q, err = q.Mul(q)
+					q, err = q.mulBudget(q, bs)
 					if err != nil {
 						return p, err
 					}
@@ -158,10 +248,13 @@ func (c *Context) AsPolynomial(e, x Expr) (Polynomial, error) {
 		default:
 			return p, errorf(ErrorUnsupported, "as polynomial", "not a polynomial: %s", a)
 		}
+		if err := bs.checkPolyBits(p); err != nil {
+			return p, err
+		}
 		memo[a] = p
 		return p, nil
 	}
-	return convert(e)
+	return convert(e, 1)
 }
 func (p Polynomial) Expr(c *Context, x Expr) Expr {
 	c.check(x)

@@ -11,6 +11,7 @@ const (
 	ErrorBudgetExceeded
 	ErrorMalformed
 	ErrorContextMismatch
+	ErrorCanceled
 )
 
 func (k ErrorKind) String() string {
@@ -25,9 +26,17 @@ func (k ErrorKind) String() string {
 		return "malformed"
 	case ErrorContextMismatch:
 		return "context mismatch"
+	case ErrorCanceled:
+		return "canceled"
 	default:
 		return "unknown error"
 	}
+}
+
+// Span marks a half-open [Start, End) byte range in source text.
+type Span struct {
+	Start int
+	End   int
 }
 
 // Error describes a classified GoSym failure. Offset is a zero-based byte
@@ -38,6 +47,8 @@ type Error struct {
 	Message   string
 	Offset    int
 	HasOffset bool
+	Span      Span
+	Cause     error
 }
 
 func (e *Error) Error() string {
@@ -68,7 +79,15 @@ var (
 	ErrBudgetExceeded  error = errorCategory(ErrorBudgetExceeded)
 	ErrMalformed       error = errorCategory(ErrorMalformed)
 	ErrContextMismatch error = errorCategory(ErrorContextMismatch)
+	ErrCanceled        error = errorCategory(ErrorCanceled)
 )
+
+func (e *Error) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Cause
+}
 
 func (e *Error) Is(target error) bool {
 	switch t := target.(type) {

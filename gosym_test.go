@@ -13,7 +13,7 @@ import (
 
 func TestCanonical(t *testing.T) {
 	c := New()
-	cases := [][2]string{{"2*x+3*x", "5*x"}, {"x+y+y+x", "2*x+2*y"}, {"2/3+1/6", "5/6"}, {"0.125+0.375", "1/2"}, {"-2^2", "-4"}, {"2^3^2", "512"}, {"2**3", "8"}, {"x*x*x^2", "x^4"}, {"(2/3)^-2", "9/4"}, {"sin(0)+cos(0)+log(1)", "1"}, {"x-x", "0"}, {"0^0", "1"}, {"1/0", "undefined"}, {"0*(1/0)", "undefined"}, {"08+010", "18"}, {"x/x", "x*x^(-1)"}}
+	cases := [][2]string{{"2*x+3*x", "5*x"}, {"x+y+y+x", "2*x+2*y"}, {"2/3+1/6", "5/6"}, {"0.125+0.375", "1/2"}, {"1e3", "1000"}, {"1.5e-2", "3/200"}, {"-2^2", "-4"}, {"2^3^2", "512"}, {"2**3", "8"}, {"x*x*x^2", "x^4"}, {"(2/3)^-2", "9/4"}, {"sin(0)+cos(0)+log(1)", "1"}, {"x-x", "0"}, {"0^0", "1"}, {"1/0", "undefined"}, {"0*(1/0)", "undefined"}, {"08+010", "18"}, {"x/x", "x*x^(-1)"}}
 	for _, p := range cases {
 		a, b := c.MustParse(p[0]), c.MustParse(p[1])
 		if !a.Equal(b) {
@@ -23,7 +23,7 @@ func TestCanonical(t *testing.T) {
 }
 func TestParseErrors(t *testing.T) {
 	c := New()
-	for _, s := range []string{"", "1+", "(x", "x)", "1..2", "a @ b", "f(,)", "2x", "x^", "x\x00", "1e3"} {
+	for _, s := range []string{"", "1+", "(x", "x)", "1..2", "a @ b", "f(,)", "2x", "x^", "x\x00", "1e", "1e+", "1e-", "1e10000"} {
 		if _, err := c.Parse(s); err == nil {
 			t.Errorf("accepted %q", s)
 		}

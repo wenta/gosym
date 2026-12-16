@@ -10,6 +10,10 @@
 - Added GitHub Actions gates for formatting, tests, vet, native smoke checks, the race detector, parser fuzzing and cross-builds.
 - Added typed library errors with stable categories for unsupported operations, undefined results, exhausted budgets, malformed inputs and context mismatches, including parser byte offsets and `errors.Is`/`errors.As` support.
 - Added allocation and concurrency benchmarks for interning. Profiling retained the single-mutex, ordinary-allocation design after `RWMutex` and sharded prototypes showed unfavorable end-to-end tradeoffs; measurements and rejected alternatives are documented.
+- Added `context.Context` cancellation (`ErrCanceled` / `Error.Unwrap`) and unified per-operation `Budget` limits (nodes, depth, rational bits, work units, deadline/timeout) across calculus, polynomial, parsing, and interchange `*Context` APIs.
+- Added versioned deterministic DAG JSON interchange (`MarshalDAG`/`UnmarshalDAG`, format `gosym-dag` v1) with strict schema/cycle validation, cross-context `Import`, and stable SHA-256 fingerprints (`Fingerprint`).
+- Upgraded the parser with a span-tracking lexer (`Tokenize`, `Token`, `Span`), exact scientific decimal literals, explicit-by-default vs optional implicit multiplication (`ParseOptions.ImplicitMul`), and configurable byte/token/depth/digit/exponent safety limits.
+- Added 0.0.2 unit, fuzz (`FuzzUnmarshalDAG`), and property tests covering 10,000 generated round-trips, context ownership, immutability, deterministic ordering, concurrency, and error paths.
 
 ## 0.0.1 — initial development snapshot
 
