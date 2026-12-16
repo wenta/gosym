@@ -84,13 +84,23 @@ func (c *Context) MarshalDAGContext(ctx context.Context, e Expr, budget Budget) 
 		var dn dagNode
 		switch a.Kind() {
 		case Number:
-			dn = dagNode{
-				Kind: "number",
-				Num:  a.n.rat.Num().String(),
-				Den:  a.n.rat.Denom().String(),
+			if a.n.intVal != nil {
+				dn = dagNode{
+					Kind: "number",
+					Num:  a.n.intVal.String(),
+					Den:  "1",
+				}
+			} else {
+				dn = dagNode{
+					Kind: "number",
+					Num:  a.n.rat.Num().String(),
+					Den:  a.n.rat.Denom().String(),
+				}
 			}
 		case Symbol:
 			dn = dagNode{Kind: "symbol", Name: a.n.name}
+		case Constant:
+			dn = dagNode{Kind: "constant", Name: a.n.name}
 		case Sum:
 			dn = dagNode{Kind: "sum", Args: args}
 		case Product:
@@ -259,6 +269,23 @@ func (c *Context) UnmarshalDAGContext(ctx context.Context, data []byte, budget B
 			e = c.Rat(r)
 		case "symbol":
 			e = c.Symbol(n.Name)
+		case "constant":
+			switch n.Name {
+			case ConstPi:
+				e = c.Pi()
+			case ConstE:
+				e = c.E()
+			case ConstI:
+				e = c.I()
+			case ConstInfinity:
+				e = c.Infinity()
+			case ConstNegInfinity:
+				e = c.NegInfinity()
+			case ConstComplexInfinity:
+				e = c.ComplexInfinity()
+			default:
+				return Expr{}, errorf(ErrorMalformed, "unmarshal dag", "unknown constant %q at node %d", n.Name, idx)
+			}
 		case "undefined":
 			e = c.Undefined()
 		case "sum":
@@ -297,8 +324,12 @@ func validateDAGNode(n dagNode, total, idx int) error {
 			return errorf(ErrorMalformed, "unmarshal dag", "invalid number fields at node %d", idx)
 		}
 	case "symbol":
-		if !validName(n.Name) || n.Num != "" || n.Den != "" || len(n.Args) != 0 {
+		if !validSymbolName(n.Name) || n.Num != "" || n.Den != "" || len(n.Args) != 0 {
 			return errorf(ErrorMalformed, "unmarshal dag", "invalid symbol fields at node %d", idx)
+		}
+	case "constant":
+		if !validConstantName(n.Name) || n.Num != "" || n.Den != "" || len(n.Args) != 0 {
+			return errorf(ErrorMalformed, "unmarshal dag", "invalid constant fields at node %d", idx)
 		}
 	case "undefined":
 		if n.Name != "" || n.Num != "" || n.Den != "" || len(n.Args) != 0 {
@@ -373,9 +404,15 @@ func (c *Context) ImportContext(ctx context.Context, e Expr, budget Budget) (Exp
 		var r Expr
 		switch a.Kind() {
 		case Number:
-			r = c.Rat(a.n.rat)
+			if a.n.intVal != nil {
+				r = c.BigInt(a.n.intVal)
+			} else {
+				r = c.Rat(a.n.rat)
+			}
 		case Symbol:
 			r = c.Symbol(a.n.name)
+		case Constant:
+			r = c.intern(Constant, a.n.name, nil, nil, nil)
 		case Undefined:
 			r = c.Undefined()
 		case Sum:

@@ -49,11 +49,11 @@ This is a capability-led plan, not a calendar promise. Releases are gates, not a
 - Gate: no parser crashes in bounded 10-minute fuzz campaign; 10k generated round-trips; race clean; benchmark and allocation baseline archived; no dependency growth.
 
 ### 0.0.3 — numbers and assumptions
-- [ ] Integer/Rational specialized representation, exact algebraic numbers roadmap, symbolic pi/e/I, infinity and NaN semantics.
-- [ ] Tri-state true/false/unknown properties: finite, integer, rational, real, complex, zero/nonzero, positive/negative, even/odd.
-- [ ] Assumption scope and consistency, domain-aware symbol identities, sign inference and implication tests.
-- [ ] Decide branch conventions, extended real/complex domains, undefined/pole representation, formal vs analytic rewrite modes.
-- [ ] Domain-preserving conditions or explicit conditional expression results for cancellation and radicals.
+- [x] Integer/Rational specialized representation, exact algebraic numbers roadmap, symbolic pi/e/I, infinity and NaN semantics.
+- [x] Tri-state true/false/unknown properties: finite, integer, rational, real, complex, zero/nonzero, positive/negative, even/odd.
+- [x] Assumption scope and consistency, domain-aware symbol identities, sign inference and implication tests.
+- [x] Decide branch conventions, extended real/complex domains, undefined/pole representation, formal vs analytic rewrite modes.
+- [x] Domain-preserving conditions or explicit conditional expression results for cancellation and radicals.
 - Gate: curated singularity/branch corpus; no x/x=1 without condition in strict mode; assumptions must not leak between contexts.
 
 ### 0.0.4 — manipulation

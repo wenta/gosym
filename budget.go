@@ -136,7 +136,10 @@ func (s *budgetState) checkExprBits(e Expr) error {
 	if s.budget.MaxBits <= 0 || e.Kind() != Number {
 		return nil
 	}
-	return s.checkRatBits(e.n.rat)
+	if e.n.numBitLen() > s.budget.MaxBits {
+		return errorf(ErrorBudgetExceeded, s.op, "bit budget %d exceeded", s.budget.MaxBits)
+	}
+	return nil
 }
 
 func (s *budgetState) checkPolyBits(p Polynomial) error {

@@ -77,3 +77,16 @@ Internal benchmark baseline (`CGO_ENABLED=0 go test -run='^$' -bench=. -benchmem
 | InternDistinctParallel | 112.2 | 0 | 0 |
 
 Note: the bounded 10-minute parser fuzz campaign listed in the 0.0.2 release gate has not yet been executed in this session (only the 10-second parser fuzz and 5-second DAG JSON fuzz runs above).
+
+## 0.0.3 numbers and assumptions validation snapshot
+
+Environment: Go 1.25.4, darwin/arm64, Apple M4, `GOMAXPROCS=10`, CGO disabled for standard test/build/fuzz runs.
+
+| Check | Result |
+|---|---|
+| `./run.sh all` | PASS (`gofmt`, tests, `go vet`, CLI build and smoke checks) |
+| `./run.sh race` | PASS (`gosym` 7.063s, `cmd/gosym` 1.252s) |
+| `CGO_ENABLED=0 go test -count=1 -cover ./...` | root 80.2%, CLI 78.0% statement coverage |
+| 0.0.3 gate corpus | PASS (`numbers_test.go`, `assumptions_test.go`, `domain_test.go`: curated singularity/branch corpus, strict `x/x` condition, context/scope isolation) |
+| `FUZZTIME=5s ./run.sh fuzz` | PASS, 437,588 executions on `FuzzParseRoundtrip` (2 workers, 0 crashes) |
+| `CGO_ENABLED=0 go list -m all` | only `gosym.dev/gosym`, zero external dependencies |

@@ -190,7 +190,7 @@ func (c *Context) AsPolynomialContext(ctx context.Context, e, x Expr, budget Bud
 		var p Polynomial
 		switch a.Kind() {
 		case Number:
-			p = poly([]*big.Rat{a.n.rat})
+			p = poly([]*big.Rat{a.n.ratView()})
 		case Symbol:
 			if !a.Equal(x) {
 				return p, errorf(ErrorUnsupported, "as polynomial", "non-rational coefficient: %s", a)

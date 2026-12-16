@@ -371,7 +371,7 @@ func (p *parser) expr(minBP int) (Expr, TokenKind, error) {
 	case TokenIdent:
 		p.next()
 		name := tok.Text
-		if name == "undefined" {
+		if name == "undefined" || name == "nan" {
 			lhs = p.c.Undefined()
 			lastKind = TokenIdent
 		} else if p.peek().Kind == TokenLParen {
@@ -398,7 +398,20 @@ func (p *parser) expr(minBP int) (Expr, TokenKind, error) {
 			lhs = p.c.Call(name, args...)
 			lastKind = TokenRParen
 		} else {
-			lhs = p.c.Symbol(name)
+			switch name {
+			case ConstPi:
+				lhs = p.c.Pi()
+			case ConstE:
+				lhs = p.c.E()
+			case ConstI:
+				lhs = p.c.I()
+			case ConstInfinity:
+				lhs = p.c.Infinity()
+			case ConstComplexInfinity:
+				lhs = p.c.ComplexInfinity()
+			default:
+				lhs = p.c.Symbol(name)
+			}
 			lastKind = TokenIdent
 		}
 	default:

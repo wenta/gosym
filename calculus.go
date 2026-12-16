@@ -48,6 +48,11 @@ func (c *Context) DiffContext(ctx context.Context, e, x Expr, budget Budget) (Ex
 			return Expr{}, newError(ErrorUndefined, "differentiate", "undefined expression")
 		case Number:
 			r = c.Int(0)
+		case Constant:
+			if isInfinity(a) {
+				return Expr{}, newError(ErrorUndefined, "differentiate", "cannot differentiate infinity")
+			}
+			r = c.Int(0)
 		case Symbol:
 			r = c.Int(0)
 			if a.Equal(x) {
@@ -307,7 +312,18 @@ func (c *Context) EvalFloatContext(ctx context.Context, e Expr, values map[strin
 		var v float64
 		switch a.Kind() {
 		case Number:
-			v, _ = a.n.rat.Float64()
+			v, _ = a.n.ratView().Float64()
+		case Constant:
+			switch a.n.name {
+			case ConstPi:
+				v = math.Pi
+			case ConstE:
+				v = math.E
+			case ConstI:
+				return 0, newError(ErrorUnsupported, "evaluate float", "imaginary constant I is not in the real float64 domain")
+			default:
+				return 0, errorf(ErrorUndefined, "evaluate float", "non-finite constant %s", a.n.name)
+			}
 		case Symbol:
 			var ok bool
 			v, ok = values[a.Name()]

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.3 — in progress
+
+- Specialized exact integer (`*big.Int`, `BigInt`, `IsInteger`, `Int64`) vs reduced non-integer rational (`*big.Rat`) storage with canonical equality.
+- Added symbolic constants (`pi`, `E`, `I`) and extended infinity/indeterminate semantics (`oo`, `-oo`, `zoo`, `nan`/`undefined`) across kernel arithmetic, parser, DAG JSON interchange, differentiation, and float evaluation.
+- Added tri-state (`True`/`False`/`Unknown`) mathematical properties (`finite`, `integer`, `rational`, `real`, `complex`, `zero`/`nonzero`, `positive`/`negative`, `even`/`odd`), deductive implication closure with consistency checks, context-local assumptions (`Assume`, `SymbolWith`, `Ask`), nested `Scope` isolation, and compound sign/parity inference.
+- Added `ModeStrict` and `ModeFormal` rewrite modes, `Condition` / `ConditionalResult`, and domain-aware `Simplify` for pole cancellation, radicals (`sqrt(x^2)`), and `log`/`exp`/`abs` branch conventions.
+- Added unit tests and a curated singularity/branch corpus (`numbers_test.go`, `assumptions_test.go`, `domain_test.go`) verifying `x/x` strict-mode conditions and no assumption leakage between contexts or scopes.
+
 ## 0.0.2 — in progress
 
 - Replaced text-based canonical operand sorting with deterministic structural ordering.
