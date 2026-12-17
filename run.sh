@@ -6,7 +6,7 @@ build() { mkdir -p bin; CGO_ENABLED=0 go build -trimpath -o bin/gosym ./cmd/gosy
 check() { files=$(gofmt -l .); if [ -n "$files" ]; then printf 'Unformatted files:\n%s\n' "$files"; exit 1; fi; CGO_ENABLED=0 go test ./...; CGO_ENABLED=0 go vet ./...; }
 demo() { ./bin/gosym diff 'sin(x^2)+x^3' x; ./bin/gosym expand '(x+1)^5'; ./bin/gosym roots-q 'x^2-4' x; ./bin/gosym gcd 'x^4-1' 'x^2-1' x; }
 case "${1:-all}" in
- all) check; build; demo; test "$(./bin/gosym version)" = '0.0.1'; test "$(./bin/gosym roots-q 'x^2-4' x)" = '{-2, 2}' ;;
+ all) check; build; demo; test "$(./bin/gosym version)" = '0.1.0'; test "$(./bin/gosym roots-q 'x^2-4' x)" = '{-2, 2}' ;;
  test) CGO_ENABLED=0 go test ./...;;
  race) go test -race ./...;;
  fuzz) CGO_ENABLED=0 go test -run='^$' -fuzz=FuzzParseRoundtrip -fuzztime="${FUZZTIME:-10s}" -parallel=2;;

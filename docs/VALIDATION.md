@@ -103,3 +103,18 @@ Environment: Go 1.25.4, darwin/arm64, Apple M4, `GOMAXPROCS=10`, CGO disabled fo
 | `TestPropertyAlgebraIdentities10k` | PASS, 10,000 deterministic generated algebra identities (`Collect`, `CombineFractions`, `Cancel`, `RationalizeDenominator`, `IdentityRules`) |
 | 0.0.4 gate checks | PASS (rule-level positive/negative tests, unsupported denominator returns `ErrUnsupported`, capture-avoidance, alpha-equivalence, cycle detection) |
 | `CGO_ENABLED=0 go list -m all` | only `gosym.dev/gosym`, zero external dependencies |
+
+## 0.1.0 elementary mathematics validation snapshot
+
+Environment: Go 1.25.4, darwin/arm64, Apple M4, `GOMAXPROCS=10`, CGO disabled for standard test/build/cross-build runs.
+
+| Check | Result |
+|---|---|
+| `./run.sh all` | PASS (`gofmt`, tests, `go vet`, CLI build, smoke checks, `version == 0.1.0`) |
+| `./run.sh race` | PASS (`gosym` 15.607s, `cmd/gosym` 1.234s) |
+| `./run.sh cross` | PASS (`darwin/arm64`, `darwin/amd64`, `linux/amd64`, `linux/arm64`, `windows/amd64`, `js/wasm`) |
+| `go run ./examples/basic` | PASS (native smoke run) |
+| `CGO_ENABLED=0 go test -count=1 -cover ./...` | root 77.6%, CLI 74.1% statement coverage |
+| `TestPropertyElementaryCalculus10k` | PASS, 10,000 reproducible differentiation + antidifferentiation checks (`d/dx(Integrate(f)) == f`) |
+| Cumulative generated checks | 31,000+ deterministic generated cases across `TestGeneratedPolynomialIdentities` (1k), `TestPropertyRoundTrip10k` (10k), `TestPropertyAlgebraIdentities10k` (10k), and `TestPropertyElementaryCalculus10k` (10k) |
+| `CGO_ENABLED=0 go list -m all` | only `gosym.dev/gosym`, zero external dependencies |

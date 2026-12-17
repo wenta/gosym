@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"math/big"
+	"math/cmplx"
 	"sort"
 )
 
@@ -96,11 +97,28 @@ func (c *Context) DiffContext(ctx context.Context, e, x Expr, budget Budget) (Ex
 			if err != nil {
 				return Expr{}, err
 			}
-			if !isNum(dp, 0) {
-				return Expr{}, newError(ErrorUnsupported, "differentiate", "variable exponent")
+			if isNum(dp, 0) {
+				r = c.Mul(p, c.Pow(b, c.Sub(p, c.Int(1))), db)
+			} else {
+				if isNum(b, 0) || c.askWith(b, PropZero, nil) == True {
+					return Expr{}, newError(ErrorUndefined, "differentiate", "zero base in variable exponent")
+				}
+				r = c.Mul(a, c.Add(c.Mul(dp, c.Call("log", b)), c.Mul(p, db, c.Pow(b, c.Int(-1)))))
 			}
-			r = c.Mul(p, c.Pow(b, c.Sub(p, c.Int(1))), db)
 		case Function:
+			if a.Name() == "Derivative" && (len(a.n.args) == 2 || len(a.n.args) == 3) {
+				if a.n.args[1].Equal(x) {
+					order := int64(1)
+					if len(a.n.args) == 3 {
+						if n, ok := a.n.args[2].Int64(); ok && n >= 1 {
+							order = n
+						}
+					}
+					r = c.Derivative(a.n.args[0], x, int(order+1))
+					break
+				}
+				return Expr{}, errorf(ErrorUnsupported, "differentiate", "mixed partial unevaluated Derivative")
+			}
 			if len(a.n.args) != 1 {
 				return Expr{}, errorf(ErrorUnsupported, "differentiate", "function arity for %s", a.Name())
 			}
@@ -128,6 +146,20 @@ func (c *Context) DiffContext(ctx context.Context, e, x Expr, budget Budget) (Ex
 				r = c.Call("cosh", u)
 			case "cosh":
 				r = c.Call("sinh", u)
+			case "tanh":
+				r = c.Pow(c.Call("cosh", u), c.Int(-2))
+			case "asin":
+				r = c.Pow(c.Sub(c.Int(1), c.Pow(u, c.Int(2))), c.Rat(big.NewRat(-1, 2)))
+			case "acos":
+				r = c.Neg(c.Pow(c.Sub(c.Int(1), c.Pow(u, c.Int(2))), c.Rat(big.NewRat(-1, 2))))
+			case "atan":
+				r = c.Pow(c.Add(c.Int(1), c.Pow(u, c.Int(2))), c.Int(-1))
+			case "asinh":
+				r = c.Pow(c.Add(c.Int(1), c.Pow(u, c.Int(2))), c.Rat(big.NewRat(-1, 2)))
+			case "acosh":
+				r = c.Pow(c.Sub(c.Pow(u, c.Int(2)), c.Int(1)), c.Rat(big.NewRat(-1, 2)))
+			case "atanh":
+				r = c.Pow(c.Sub(c.Int(1), c.Pow(u, c.Int(2))), c.Int(-1))
 			default:
 				return Expr{}, errorf(ErrorUnsupported, "differentiate", "function %s", a.Name())
 			}
@@ -494,6 +526,20 @@ func (c *Context) EvalFloatContext(ctx context.Context, e Expr, values map[strin
 					v = math.Sinh(n)
 				case "cosh":
 					v = math.Cosh(n)
+				case "tanh":
+					v = math.Tanh(n)
+				case "asin":
+					v = math.Asin(n)
+				case "acos":
+					v = math.Acos(n)
+				case "atan":
+					v = math.Atan(n)
+				case "asinh":
+					v = math.Asinh(n)
+				case "acosh":
+					v = math.Acosh(n)
+				case "atanh":
+					v = math.Atanh(n)
 				default:
 					return 0, errorf(ErrorUnsupported, "evaluate float", "function %s", a.Name())
 				}
@@ -630,4 +676,393 @@ func (c *Context) ExpandContext(ctx context.Context, e Expr, budget Budget) (Exp
 		return r, nil
 	}
 	return expand(e, 1)
+}
+
+// Derivative constructs an unevaluated symbolic derivative Derivative(e, x)
+// (for order == 1) or Derivative(e, x, order) (for order > 1).
+func (c *Context) Derivative(e, x Expr, order int) Expr {
+	c.check(e, x)
+	if x.Kind() != Symbol {
+		panic(newError(ErrorMalformed, "derivative", "variable must be a symbol"))
+	}
+	if order < 1 {
+		panic(newError(ErrorMalformed, "derivative", "order must be >= 1"))
+	}
+	if order == 1 {
+		return c.Call("Derivative", e, x)
+	}
+	return c.Call("Derivative", e, x, c.Int(int64(order)))
+}
+
+// DiffN computes the n-th derivative of e with respect to x.
+func (c *Context) DiffN(e, x Expr, n int) (Expr, error) {
+	return c.DiffNContext(context.Background(), e, x, n, Budget{})
+}
+
+// DiffNContext computes the n-th derivative while honoring ctx and budget.
+func (c *Context) DiffNContext(ctx context.Context, e, x Expr, n int, budget Budget) (Expr, error) {
+	c.check(e, x)
+	if x.Kind() != Symbol {
+		return Expr{}, newError(ErrorMalformed, "differentiate", "variable must be a symbol")
+	}
+	if n < 0 {
+		return Expr{}, newError(ErrorMalformed, "differentiate", "order must not be negative")
+	}
+	bs, err := newBudgetState(ctx, c, "differentiate", budget)
+	if err != nil {
+		return Expr{}, err
+	}
+	cur := e
+	for i := 0; i < n; i++ {
+		if err := bs.consumeWork(1); err != nil {
+			return Expr{}, err
+		}
+		cur, err = c.DiffContext(ctx, cur, x, budget)
+		if err != nil {
+			return Expr{}, err
+		}
+	}
+	return cur, nil
+}
+
+// DiffFormal differentiates e with respect to x, representing unsupported
+// function derivatives as unevaluated Derivative nodes rather than failing.
+func (c *Context) DiffFormal(e, x Expr) (Expr, error) {
+	c.check(e, x)
+	if x.Kind() != Symbol {
+		return Expr{}, newError(ErrorMalformed, "differentiate", "variable must be a symbol")
+	}
+	if d, err := c.Diff(e, x); err == nil {
+		return d, nil
+	}
+	// Walk and fall back to unevaluated Derivative on unsupported function calls.
+	var walk func(Expr) (Expr, error)
+	walk = func(a Expr) (Expr, error) {
+		if d, err := c.Diff(a, x); err == nil {
+			return d, nil
+		}
+		switch a.Kind() {
+		case Undefined:
+			return Expr{}, newError(ErrorUndefined, "differentiate", "undefined expression")
+		case Sum:
+			terms := make([]Expr, len(a.n.args))
+			for i, v := range a.n.args {
+				dv, err := walk(v)
+				if err != nil {
+					return Expr{}, err
+				}
+				terms[i] = dv
+			}
+			return c.Add(terms...), nil
+		case Product:
+			terms := []Expr{}
+			for i, v := range a.n.args {
+				dv, err := walk(v)
+				if err != nil {
+					return Expr{}, err
+				}
+				if isNum(dv, 0) {
+					continue
+				}
+				f := a.Args()
+				f[i] = dv
+				terms = append(terms, c.Mul(f...))
+			}
+			return c.Add(terms...), nil
+		case Function:
+			return c.Derivative(a, x, 1), nil
+		default:
+			return c.Derivative(a, x, 1), nil
+		}
+	}
+	return walk(e)
+}
+
+// EvaluateDerivatives evaluates all unevaluated Derivative(...) nodes in e.
+func (c *Context) EvaluateDerivatives(e Expr) (Expr, error) {
+	c.check(e)
+	var eval func(Expr) (Expr, error)
+	eval = func(a Expr) (Expr, error) {
+		if len(a.n.args) == 0 {
+			return a, nil
+		}
+		if a.Kind() == Function && a.Name() == "Derivative" && (len(a.n.args) == 2 || len(a.n.args) == 3) {
+			inner, err := eval(a.n.args[0])
+			if err != nil {
+				return Expr{}, err
+			}
+			v := a.n.args[1]
+			order := 1
+			if len(a.n.args) == 3 {
+				n, ok := a.n.args[2].Int64()
+				if !ok || n < 1 {
+					return Expr{}, newError(ErrorMalformed, "evaluate derivatives", "invalid derivative order")
+				}
+				order = int(n)
+			}
+			return c.DiffN(inner, v, order)
+		}
+		args := a.Args()
+		for i, ch := range args {
+			if a.Kind() == Binder && i == 0 {
+				continue
+			}
+			v, err := eval(ch)
+			if err != nil {
+				return Expr{}, err
+			}
+			args[i] = v
+		}
+		return c.rebuild(a, args), nil
+	}
+	return eval(e)
+}
+
+// DiffConditional differentiates e with respect to x and records explicit
+// domain conditions (such as base > 0 for variable exponents and arg != 0 for
+// log) in ModeStrict when not already proven by c's assumptions.
+func (c *Context) DiffConditional(e, x Expr, mode RewriteMode) (ConditionalResult, error) {
+	c.check(e, x)
+	return c.diffConditionalWith(e, x, mode, nil)
+}
+
+// DiffConditional differentiates e with respect to x under s's scoped assumptions.
+func (s *Scope) DiffConditional(e, x Expr, mode RewriteMode) (ConditionalResult, error) {
+	s.c.check(e, x)
+	return s.c.diffConditionalWith(e, x, mode, s)
+}
+
+func (c *Context) diffConditionalWith(e, x Expr, mode RewriteMode, s *Scope) (ConditionalResult, error) {
+	d, err := c.Diff(e, x)
+	if err != nil {
+		return ConditionalResult{}, err
+	}
+	if mode == ModeFormal {
+		return ConditionalResult{Expr: d}, nil
+	}
+	condSeen := map[Condition]bool{}
+	var conds []Condition
+	addCond := func(kind ConditionKind, target Expr) {
+		cond := Condition{Kind: kind, Expr: target}
+		if !condSeen[cond] {
+			condSeen[cond] = true
+			conds = append(conds, cond)
+		}
+	}
+	var walk func(Expr)
+	walk = func(a Expr) {
+		switch a.Kind() {
+		case Power:
+			b, p := a.n.args[0], a.n.args[1]
+			if c.dependsOn(p, x) {
+				if c.askWith(b, PropPositive, s) != True {
+					addCond(CondPositive, b)
+				}
+			}
+		case Function:
+			if len(a.n.args) == 1 && c.dependsOn(a.n.args[0], x) {
+				u := a.n.args[0]
+				switch a.Name() {
+				case "log":
+					if c.askWith(u, PropNonzero, s) != True {
+						addCond(CondNonzero, u)
+					}
+				case "tan":
+					cosU := c.Call("cos", u)
+					if c.askWith(cosU, PropNonzero, s) != True {
+						addCond(CondNonzero, cosU)
+					}
+				}
+			}
+		}
+		for _, ch := range a.n.args {
+			walk(ch)
+		}
+	}
+	walk(e)
+	sortConditions(conds)
+	return ConditionalResult{Expr: d, Conditions: conds}, nil
+}
+
+func (c *Context) dependsOn(e, x Expr) bool {
+	if e.Equal(x) {
+		return true
+	}
+	if e.Kind() == Binder && e.n.args[0].Equal(x) {
+		return false
+	}
+	for _, a := range e.n.args {
+		if c.dependsOn(a, x) {
+			return true
+		}
+	}
+	return false
+}
+
+// Gradient returns the vector of partial derivatives [∂e/∂v_0, ..., ∂e/∂v_{k-1}].
+func (c *Context) Gradient(e Expr, vars []Expr) ([]Expr, error) {
+	c.check(e)
+	c.check(vars...)
+	out := make([]Expr, len(vars))
+	for i, v := range vars {
+		d, err := c.Diff(e, v)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = d
+	}
+	return out, nil
+}
+
+// Jacobian returns the m x n matrix where entry [i][j] is ∂exprs[i]/∂vars[j].
+func (c *Context) Jacobian(exprs, vars []Expr) ([][]Expr, error) {
+	c.check(exprs...)
+	c.check(vars...)
+	out := make([][]Expr, len(exprs))
+	for i, e := range exprs {
+		row, err := c.Gradient(e, vars)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = row
+	}
+	return out, nil
+}
+
+// Hessian returns the n x n matrix of second partial derivatives ∂²e/(∂v_i ∂v_j).
+func (c *Context) Hessian(e Expr, vars []Expr) ([][]Expr, error) {
+	grad, err := c.Gradient(e, vars)
+	if err != nil {
+		return nil, err
+	}
+	return c.Jacobian(grad, vars)
+}
+
+// EvalComplex evaluates e in the complex128 domain using principal branches;
+// non-finite results return ErrUndefined.
+func (c *Context) EvalComplex(e Expr, values map[string]complex128) (complex128, error) {
+	return c.EvalComplexContext(context.Background(), e, values, Budget{})
+}
+
+// EvalComplexContext evaluates e in the complex128 domain while honoring ctx
+// cancellation and per-operation resource budgets.
+func (c *Context) EvalComplexContext(ctx context.Context, e Expr, values map[string]complex128, budget Budget) (complex128, error) {
+	c.check(e)
+	bs, err := newBudgetState(ctx, c, "evaluate complex", budget)
+	if err != nil {
+		return 0, err
+	}
+	memo := map[Expr]complex128{}
+	var eval func(Expr, int) (complex128, error)
+	eval = func(a Expr, depth int) (complex128, error) {
+		if err := bs.checkDepth(depth); err != nil {
+			return 0, err
+		}
+		if v, ok := memo[a]; ok {
+			return v, nil
+		}
+		if err := bs.visitNode(); err != nil {
+			return 0, err
+		}
+		if err := bs.consumeWork(1); err != nil {
+			return 0, err
+		}
+		if err := bs.checkExprBits(a); err != nil {
+			return 0, err
+		}
+		var v complex128
+		switch a.Kind() {
+		case Number:
+			f, _ := a.n.ratView().Float64()
+			v = complex(f, 0)
+		case Constant:
+			switch a.n.name {
+			case ConstPi:
+				v = complex(math.Pi, 0)
+			case ConstE:
+				v = complex(math.E, 0)
+			case ConstI:
+				v = 1i
+			default:
+				return 0, errorf(ErrorUndefined, "evaluate complex", "non-finite constant %s", a.n.name)
+			}
+		case Symbol:
+			var ok bool
+			v, ok = values[a.Name()]
+			if !ok {
+				return 0, errorf(ErrorMalformed, "evaluate complex", "missing value for %s", a.Name())
+			}
+		case Undefined:
+			return 0, newError(ErrorUndefined, "evaluate complex", "undefined expression")
+		default:
+			args := make([]complex128, len(a.n.args))
+			for i, b := range a.n.args {
+				n, err := eval(b, depth+1)
+				if err != nil {
+					return 0, err
+				}
+				args[i] = n
+			}
+			switch a.Kind() {
+			case Sum:
+				for _, n := range args {
+					v += n
+				}
+			case Product:
+				v = 1
+				for _, n := range args {
+					v *= n
+				}
+			case Power:
+				v = cmplx.Pow(args[0], args[1])
+			case Function:
+				if len(args) != 1 {
+					return 0, errorf(ErrorUnsupported, "evaluate complex", "function arity for %s", a.Name())
+				}
+				n := args[0]
+				switch a.Name() {
+				case "sin":
+					v = cmplx.Sin(n)
+				case "cos":
+					v = cmplx.Cos(n)
+				case "tan":
+					v = cmplx.Tan(n)
+				case "exp":
+					v = cmplx.Exp(n)
+				case "log":
+					v = cmplx.Log(n)
+				case "abs":
+					v = complex(cmplx.Abs(n), 0)
+				case "sinh":
+					v = cmplx.Sinh(n)
+				case "cosh":
+					v = cmplx.Cosh(n)
+				case "tanh":
+					v = cmplx.Tanh(n)
+				case "asin":
+					v = cmplx.Asin(n)
+				case "acos":
+					v = cmplx.Acos(n)
+				case "atan":
+					v = cmplx.Atan(n)
+				case "asinh":
+					v = cmplx.Asinh(n)
+				case "acosh":
+					v = cmplx.Acosh(n)
+				case "atanh":
+					v = cmplx.Atanh(n)
+				default:
+					return 0, errorf(ErrorUnsupported, "evaluate complex", "function %s", a.Name())
+				}
+			default:
+				return 0, newError(ErrorMalformed, "evaluate complex", "invalid expression")
+			}
+		}
+		if cmplx.IsNaN(v) || cmplx.IsInf(v) {
+			return 0, errorf(ErrorUndefined, "evaluate complex", "non-finite complex result for %s", a)
+		}
+		memo[a] = v
+		return v, nil
+	}
+	return eval(e, 1)
 }

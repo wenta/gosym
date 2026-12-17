@@ -17,7 +17,7 @@ func TestErrorCategories(t *testing.T) {
 			name: "unsupported",
 			want: ErrUnsupported,
 			call: func() error {
-				_, err := c.Diff(c.MustParse("x^x"), x)
+				_, err := c.Diff(c.MustParse("f(x)"), x)
 				return err
 			},
 		},

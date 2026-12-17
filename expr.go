@@ -9,7 +9,7 @@ import (
 	"sync"
 )
 
-const Version = "0.0.1"
+const Version = "0.1.0"
 const MaxExactPower = 1024
 const MaxExactPowerBits = 65536
 
@@ -874,12 +874,27 @@ func (c *Context) Call(name string, args ...Expr) Expr {
 			if isNum(a, 0) || (a.Kind() == Constant && a.n.name == ConstPi) {
 				return c.Int(0)
 			}
+			if a.Equal(c.Mul(c.Rat(big.NewRat(1, 2)), c.Pi())) {
+				return c.Int(1)
+			}
+			if a.Equal(c.Mul(c.Rat(big.NewRat(-1, 2)), c.Pi())) {
+				return c.Int(-1)
+			}
 			if isInfinity(a) {
 				return c.Undefined()
 			}
 		case "tan":
 			if isNum(a, 0) || (a.Kind() == Constant && a.n.name == ConstPi) {
 				return c.Int(0)
+			}
+			if a.Equal(c.Mul(c.Rat(big.NewRat(1, 4)), c.Pi())) {
+				return c.Int(1)
+			}
+			if a.Equal(c.Mul(c.Rat(big.NewRat(-1, 4)), c.Pi())) {
+				return c.Int(-1)
+			}
+			if a.Equal(c.Mul(c.Rat(big.NewRat(1, 2)), c.Pi())) || a.Equal(c.Mul(c.Rat(big.NewRat(-1, 2)), c.Pi())) {
+				return c.Undefined()
 			}
 			if isInfinity(a) {
 				return c.Undefined()
@@ -891,12 +906,45 @@ func (c *Context) Call(name string, args ...Expr) Expr {
 			if a.Kind() == Constant && a.n.name == ConstPi {
 				return c.Int(-1)
 			}
+			if a.Equal(c.Mul(c.Rat(big.NewRat(1, 2)), c.Pi())) || a.Equal(c.Mul(c.Rat(big.NewRat(-1, 2)), c.Pi())) {
+				return c.Int(0)
+			}
 			if isInfinity(a) {
 				return c.Undefined()
+			}
+		case "sinh", "tanh", "asin", "atan", "asinh", "atanh":
+			if isNum(a, 0) {
+				return c.Int(0)
+			}
+			if name == "atan" && isNum(a, 1) {
+				return c.Mul(c.Rat(big.NewRat(1, 4)), c.Pi())
+			}
+			if name == "atan" && isNum(a, -1) {
+				return c.Mul(c.Rat(big.NewRat(-1, 4)), c.Pi())
+			}
+		case "cosh":
+			if isNum(a, 0) {
+				return c.Int(1)
+			}
+		case "acos", "acosh":
+			if isNum(a, 1) {
+				return c.Int(0)
 			}
 		case "exp":
 			if isNum(a, 0) {
 				return c.Int(1)
+			}
+			if a.Equal(c.Mul(c.I(), c.Pi())) {
+				return c.Int(-1)
+			}
+			if a.Equal(c.Mul(c.Int(2), c.I(), c.Pi())) {
+				return c.Int(1)
+			}
+			if a.Equal(c.Mul(c.Rat(big.NewRat(1, 2)), c.I(), c.Pi())) {
+				return c.I()
+			}
+			if a.Equal(c.Mul(c.Rat(big.NewRat(-1, 2)), c.I(), c.Pi())) {
+				return c.Neg(c.I())
 			}
 			if a.Kind() == Constant {
 				switch a.n.name {

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0 — elementary mathematics (Phase A complete)
+
+- Bumped `Version` to `0.1.0`, completing Phase A (solid core).
+- Added complex-aware elementary function reductions (`exp(I*pi)`, `sin`/`cos`/`tan` at multiples of `pi/2` and `pi/4`, `sinh`/`cosh`/`tanh`, `asin`/`acos`/`atan`, `asinh`/`acosh`/`atanh`) and complex numeric evaluation (`EvalComplex`, `EvalComplexContext`).
+- Added variable-exponent differentiation with domain semantics (`DiffConditional`, `Scope.DiffConditional`), derivatives of inverse trig/hyperbolic functions, higher derivatives (`DiffN`, `DiffNContext`), unevaluated `Derivative` (`DiffFormal`, `EvaluateDerivatives`), and vector calculus (`Gradient`, `Jacobian`, `Hessian`).
+- Added elementary antidifferentiation (`Integrate`, `IntegrateContext`, `Scope.Integrate`) for constants, polynomials, sums, affine powers, selected exp/log/trig/hyperbolic functions, and `1/(1+u^2)` with domain conditions and the C=0 convention; unsupported integrands return `ErrUnsupported`.
+- Added `Expr.Pretty()` Unicode printer, `Expr.LaTeX()` printer, package documentation (`doc.go`), structured CLI `--json` output, new CLI commands (`integrate`, `cancel`, `collect`, `grad`, `pretty`, `latex`), interactive `repl`, and updated `examples/basic`.
+- Added 0.1.0 gate tests (`elementary_test.go`, expanded `cmd/gosym/main_test.go`) including 10,000 reproducible calculus checks (`TestPropertyElementaryCalculus10k`), singularity audits, and cross-build verification.
+
 ## 0.0.4 — in progress
 
 - Added `Binder` (`Bind`, `Lambda`) with `FreeSymbols` shadowing, `BoundSymbols`, `AlphaEqual`, and capture-avoiding `Substitute`, plus order-preserving `NonCommProduct` (`NonCommMul`) separated from scalar multiplication (including parser and DAG JSON interchange support).

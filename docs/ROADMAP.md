@@ -9,10 +9,10 @@ This is a capability-led plan, not a calendar promise. Releases are gates, not a
 | Milestone | Main deliverable | Status |
 |---|---|---|
 | 0.0.1 | Immutable symbolic kernel, parser, elementary diff, basic Q[x] | implemented, limited |
-| 0.0.2 | Kernel hardening and expression interchange | planned |
-| 0.0.3 | Assumptions, domains, exact numbers | planned |
-| 0.0.4 | Rewrite engine, algebraic normalization, substitutions | planned |
-| 0.1.0 | Production-quality elementary algebra and calculus core | planned |
+| 0.0.2 | Kernel hardening and expression interchange | implemented |
+| 0.0.3 | Assumptions, domains, exact numbers | implemented |
+| 0.0.4 | Rewrite engine, algebraic normalization, substitutions | implemented |
+| 0.1.0 | Production-quality elementary algebra and calculus core | implemented |
 | 0.2.0 | Univariate and multivariate polynomial engine | planned |
 | 0.3.0 | Factorization, rational functions, Gröbner bases | planned |
 | 0.4.0 | Matrices and exact linear algebra | planned |
@@ -64,10 +64,10 @@ This is a capability-led plan, not a calendar promise. Releases are gates, not a
 - Gate: rule-level positive/negative tests, 10k deterministic generated algebra identities; no unsupported operation reported as solved.
 
 ### 0.1.0 — elementary mathematics
-- [ ] Stable provisional expression API, exact elementary simplifications, complex-aware elementary functions.
-- [ ] General chain/product rule, variable exponents with domain semantics, higher derivatives, unevaluated Derivative, gradient/Jacobian/Hessian.
-- [ ] Elementary antidifferentiation of polynomials, sums, selected exp/trig functions with conditions and constant-of-integration convention.
-- [ ] Pretty text, LaTeX printer, structured CLI JSON, REPL; examples and package docs.
+- [x] Stable provisional expression API, exact elementary simplifications, complex-aware elementary functions.
+- [x] General chain/product rule, variable exponents with domain semantics, higher derivatives, unevaluated Derivative, gradient/Jacobian/Hessian.
+- [x] Elementary antidifferentiation of polynomials, sums, selected exp/trig functions with conditions and constant-of-integration convention.
+- [x] Pretty text, LaTeX printer, structured CLI JSON, REPL; examples and package docs.
 - Gate: 100% advertised core operations covered by tests, 10k+ reproducible checks, correctness audit of explicit singularities, native cross-compilation and smoke tests.
 
 ## Phase B — algebra backbone

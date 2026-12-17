@@ -61,7 +61,7 @@ func TestDiff(t *testing.T) {
 			t.Errorf("diff %s got %s %v", p[0], d, err)
 		}
 	}
-	for _, s := range []string{"f(x)", "x^x", "undefined", "abs(x)"} {
+	for _, s := range []string{"f(x)", "undefined", "abs(x)"} {
 		if _, err := c.Diff(c.MustParse(s), x); err == nil {
 			t.Errorf("unsupported %s", s)
 		}
