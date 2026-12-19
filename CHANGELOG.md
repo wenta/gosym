@@ -7,7 +7,7 @@
 - Added variable-exponent differentiation with domain semantics (`DiffConditional`, `Scope.DiffConditional`), derivatives of inverse trig/hyperbolic functions, higher derivatives (`DiffN`, `DiffNContext`), validated unevaluated `Derivative` (`DiffFormal`, `EvaluateDerivatives`), and vector calculus (`Gradient`, `Jacobian`, `Hessian`). Composite calculus APIs now have context-aware variants and charge nested work to one shared budget.
 - Added elementary antidifferentiation (`Integrate`, `IntegrateContext`, `Scope.Integrate`) for constants, polynomials, sums, affine powers, selected exp/log/trig/hyperbolic functions, and `1/(1+u^2)` with domain conditions and the C=0 convention; unsupported integrands return `ErrUnsupported`.
 - Added `Expr.Pretty()` Unicode printer, `Expr.LaTeX()` printer with safe literal identifier escaping, package documentation (`doc.go`), structured CLI `--json` output, new CLI commands (`integrate`, `cancel`, `collect`, `grad`, `pretty`, `latex`), interactive `repl`, and updated `examples/basic`. Text CLI and REPL output retain all strict-mode domain conditions.
-- Added 0.1.0 gate tests (`elementary_test.go`, expanded `cmd/gosym/main_test.go`) including 10,000 reproducible calculus checks (`TestPropertyElementaryCalculus10k`), singularity audits, and cross-build verification.
+- Added 0.1.0 gate tests (`elementary_test.go`, expanded `cmd/gosym/main_test.go`) including 10,000 reproducible calculus checks (`TestPropertyElementaryCalculus10k`), singularity audits, malformed derivative and budget regressions, conditional CLI output checks, large exact-number parser/printer round-trips, and cross-build verification.
 
 ## 0.0.4 — manipulation
 

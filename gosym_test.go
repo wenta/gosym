@@ -199,16 +199,24 @@ func TestGeneratedPolynomialIdentities(t *testing.T) {
 	}
 }
 func FuzzParseRoundtrip(f *testing.F) {
-	for _, s := range []string{"x+1", "-2^2", "(x+y)^2", "2/3*x", "f(x,y)", "x^(-1/2)", "(x^y)^z"} {
+	for _, s := range []string{"x+1", "-2^2", "(x+y)^2", "2/3*x", "f(x,y)", "x^(-1/2)", "(x^y)^z", "7000000000^170"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
 		c := New()
 		e, err := c.Parse(s)
-		if err != nil || len(e.String()) > MaxInputBytes {
+		if err != nil {
 			return
 		}
-		v, err := c.Parse(e.String())
+		text := e.String()
+		if len(text) > MaxInputBytes {
+			return
+		}
+		// Exact folding may turn a short power into an integer containing more
+		// than the default raw-input digit limit. The canonical output remains
+		// bounded by MaxInputBytes here, so raise only the digit allowance needed
+		// to verify the printer/parser round-trip.
+		v, err := c.ParseWithOptions(text, ParseOptions{MaxNumberDigits: len(text)})
 		if err != nil || !v.Equal(e) {
 			t.Fatalf("%q -> %s -> %s: %v", s, e, v, err)
 		}

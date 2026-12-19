@@ -130,6 +130,7 @@ Environment: Go 1.25.4, darwin/arm64, Apple M4. Executed locally on 2026-12-19. 
 | `./run.sh cross` | PASS (`darwin/arm64`, `darwin/amd64`, `linux/amd64`, `linux/arm64`, `windows/amd64`, `js/wasm`) |
 | `go test -count=1 -cover ./...` | root 78.3%, CLI 76.8% statement coverage; example 0.0% |
 | `FUZZTIME=5s ./run.sh fuzz` | PASS, 367,882 executions of `FuzzParseRoundtrip` with two workers |
+| Large exact-power round-trip follow-up | PASS: `7000000000^170` retained as a seed and dedicated regression; subsequent 20-second fuzz run completed 655,774 executions with two workers |
 | Focused regressions | PASS: malformed/oversized `Derivative` orders, shared composite-operation budgets, cancellation, nested integration expansion cap, conditional text CLI/REPL output, escaped LaTeX identifiers |
 
 The remediation added no dependency and makes no performance or SymPy-parity claim.

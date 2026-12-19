@@ -145,3 +145,25 @@ func TestParseSafeLimitsAndErrorSpans(t *testing.T) {
 		t.Fatalf("unexpected error span: %+v", detail)
 	}
 }
+
+func TestCanonicalRoundTripAfterLargeExactPowerFold(t *testing.T) {
+	c := New()
+	e, err := c.Parse("7000000000^170")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := e.String()
+	if len(text) <= MaxNumberDigits {
+		t.Fatalf("regression fixture no longer exceeds the default digit limit: %d", len(text))
+	}
+	if _, err := c.Parse(text); !errors.Is(err, ErrBudgetExceeded) {
+		t.Fatalf("default raw-input limit error = %v, want ErrBudgetExceeded", err)
+	}
+	roundTrip, err := c.ParseWithOptions(text, ParseOptions{MaxNumberDigits: len(text)})
+	if err != nil {
+		t.Fatalf("canonical parse with explicit digit allowance: %v", err)
+	}
+	if !roundTrip.Equal(e) {
+		t.Fatalf("large folded power did not round-trip")
+	}
+}
