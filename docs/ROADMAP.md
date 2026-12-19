@@ -65,10 +65,10 @@ This is a capability-led plan, not a calendar promise. Releases are gates, not a
 
 ### 0.1.0 — elementary mathematics
 - [x] Stable provisional expression API, exact elementary simplifications, complex-aware elementary functions.
-- [x] General chain/product rule, variable exponents with domain semantics, higher derivatives, unevaluated Derivative, gradient/Jacobian/Hessian.
+- [x] General chain/product rule, variable exponents with domain semantics, higher derivatives, validated unevaluated Derivative, gradient/Jacobian/Hessian, and shared resource budgets for composite calculus operations.
 - [x] Elementary antidifferentiation of polynomials, sums, selected exp/trig functions with conditions and constant-of-integration convention.
 - [x] Pretty text, LaTeX printer, structured CLI JSON, REPL; examples and package docs.
-- Gate: 100% advertised core operations covered by tests, 10k+ reproducible checks, correctness audit of explicit singularities, native cross-compilation and smoke tests.
+- Gate: advertised core operation families covered by focused tests, 10k+ reproducible checks, correctness audit of explicit singularities and conditional CLI output, native cross-compilation and smoke tests. Statement coverage is reported separately and is not claimed as 100%.
 
 ## Phase B — algebra backbone
 

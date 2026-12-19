@@ -193,7 +193,7 @@ func formatLaTeX(e Expr) string {
 		}
 		return `\frac{` + num.String() + `}{` + den.String() + `}`
 	case Symbol:
-		return n.name
+		return formatLaTeXName(n.name, true)
 	case Constant:
 		switch n.name {
 		case ConstPi:
@@ -209,7 +209,7 @@ func formatLaTeX(e Expr) string {
 		case ConstComplexInfinity:
 			return `\tilde{\infty}`
 		default:
-			return `\mathrm{` + n.name + `}`
+			return formatLaTeXName(n.name, true)
 		}
 	case Undefined:
 		return `\mathrm{undefined}`
@@ -315,13 +315,24 @@ func formatLaTeX(e Expr) string {
 		for i, a := range n.args {
 			parts[i] = formatLaTeX(a)
 		}
-		return `\operatorname{` + n.name + `}\left(` + strings.Join(parts, `, `) + `\right)`
+		return `\operatorname{` + escapeLaTeXName(n.name) + `}\left(` + strings.Join(parts, `, `) + `\right)`
 	case Binder:
 		if n.name == "lambda" {
 			return `\lambda ` + formatLaTeX(n.args[0]) + `.\, ` + formatLaTeX(n.args[1])
 		}
-		return `\operatorname{` + n.name + `}\left(` + formatLaTeX(n.args[0]) + `, ` + formatLaTeX(n.args[1]) + `\right)`
+		return `\operatorname{` + escapeLaTeXName(n.name) + `}\left(` + formatLaTeX(n.args[0]) + `, ` + formatLaTeX(n.args[1]) + `\right)`
 	default:
 		return e.String()
 	}
+}
+
+func escapeLaTeXName(name string) string {
+	return strings.ReplaceAll(name, "_", `\_`)
+}
+
+func formatLaTeXName(name string, preserveSimple bool) string {
+	if preserveSimple && !strings.ContainsRune(name, '_') {
+		return name
+	}
+	return `\mathrm{` + escapeLaTeXName(name) + `}`
 }

@@ -58,6 +58,7 @@ func writeResult(stdout io.Writer, jsonMode bool, cmd string, c *gosym.Context, 
 	}
 	if !jsonMode {
 		fmt.Fprintln(stdout, r)
+		writeConditions(stdout, conds)
 		return nil
 	}
 	fp, _ := c.Fingerprint(r)
@@ -76,6 +77,17 @@ func writeResult(stdout io.Writer, jsonMode bool, cmd string, c *gosym.Context, 
 		Conditions:  condStrs,
 		Fingerprint: fp,
 	})
+}
+
+func writeConditions(w io.Writer, conds []gosym.Condition) {
+	if len(conds) == 0 {
+		return
+	}
+	parts := make([]string, len(conds))
+	for i, cond := range conds {
+		parts[i] = cond.String()
+	}
+	fmt.Fprintln(w, "conditions:", strings.Join(parts, ", "))
 }
 
 func writeText(stdout io.Writer, jsonMode bool, cmd, text string) error {
@@ -321,6 +333,7 @@ func runREPL(r io.Reader, w io.Writer) error {
 			}
 			res := c.Simplify(e, gosym.ModeStrict)
 			fmt.Fprintln(w, res.Expr)
+			writeConditions(w, res.Conditions)
 		case strings.HasPrefix(line, ":diff "):
 			rest := strings.TrimSpace(strings.TrimPrefix(line, ":diff "))
 			vName, exprStr, ok := strings.Cut(rest, " ")
@@ -357,6 +370,7 @@ func runREPL(r io.Reader, w io.Writer) error {
 				continue
 			}
 			fmt.Fprintln(w, res.Expr)
+			writeConditions(w, res.Conditions)
 		default:
 			e, err := c.Parse(line)
 			if err != nil {

@@ -118,3 +118,18 @@ Environment: Go 1.25.4, darwin/arm64, Apple M4, `GOMAXPROCS=10`, CGO disabled fo
 | `TestPropertyElementaryCalculus10k` | PASS, 10,000 reproducible differentiation + antidifferentiation checks (`d/dx(Integrate(f)) == f`) |
 | Cumulative generated checks | 31,000+ deterministic generated cases across `TestGeneratedPolynomialIdentities` (1k), `TestPropertyRoundTrip10k` (10k), `TestPropertyAlgebraIdentities10k` (10k), and `TestPropertyElementaryCalculus10k` (10k) |
 | `CGO_ENABLED=0 go list -m all` | only `gosym.dev/gosym`, zero external dependencies |
+
+## 0.1.0 post-review remediation
+
+Environment: Go 1.25.4, darwin/arm64, Apple M4. Executed locally on 2026-12-19. Go emitted sandbox-only warnings when attempting to refresh its module stat cache outside the workspace; all listed commands exited successfully.
+
+| Check | Result |
+|---|---|
+| `./run.sh all` | PASS (formatting, tests, vet, CLI build and smoke checks) |
+| `go test -count=1 -race ./...` | PASS (`gosym` 14.158s, `cmd/gosym` 1.227s) |
+| `./run.sh cross` | PASS (`darwin/arm64`, `darwin/amd64`, `linux/amd64`, `linux/arm64`, `windows/amd64`, `js/wasm`) |
+| `go test -count=1 -cover ./...` | root 78.3%, CLI 76.8% statement coverage; example 0.0% |
+| `FUZZTIME=5s ./run.sh fuzz` | PASS, 367,882 executions of `FuzzParseRoundtrip` with two workers |
+| Focused regressions | PASS: malformed/oversized `Derivative` orders, shared composite-operation budgets, cancellation, nested integration expansion cap, conditional text CLI/REPL output, escaped LaTeX identifiers |
+
+The remediation added no dependency and makes no performance or SymPy-parity claim.

@@ -108,7 +108,11 @@ func (c *Context) integrateWith(ctx context.Context, e, x Expr, mode RewriteMode
 				return c.Mul(append(constFactors, iv)...), nil
 			}
 			// Try polynomial expansion for products of sums, e.g. (x+1)*(x-2).
-			if expanded, err := c.ExpandContext(ctx, a, Budget{MaxWork: 2048}); err == nil && !expanded.Equal(a) {
+			expanded, expandErr := c.expandWithBudgetState(a, bs, 2048)
+			if expandErr != nil {
+				return Expr{}, expandErr
+			}
+			if !expanded.Equal(a) {
 				return integ(expanded, depth+1)
 			}
 		}
@@ -173,7 +177,11 @@ func (c *Context) integrateWith(ctx context.Context, e, x Expr, mode RewriteMode
 
 				// Expand nonnegative integer powers of sums (polynomials).
 				if n, ok := exp.Int64(); ok && n >= 2 && base.Kind() == Sum {
-					if expanded, err := c.ExpandContext(ctx, a, Budget{MaxWork: 2048}); err == nil && !expanded.Equal(a) {
+					expanded, expandErr := c.expandWithBudgetState(a, bs, 2048)
+					if expandErr != nil {
+						return Expr{}, expandErr
+					}
+					if !expanded.Equal(a) {
 						return integ(expanded, depth+1)
 					}
 				}

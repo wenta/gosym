@@ -87,3 +87,33 @@ func TestCLIJSONAndREPL(t *testing.T) {
 		}
 	}
 }
+
+func TestCLITextAndREPLPreserveDomainConditions(t *testing.T) {
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"integrate", "1/x", "x"}, "conditions: x != 0"},
+		{[]string{"integrate", "log(x)", "x"}, "conditions: x > 0"},
+		{[]string{"cancel", "(x^2-1)/(x-1)"}, "conditions: -1 + x != 0"},
+	}
+	for _, tc := range cases {
+		var out bytes.Buffer
+		if err := runIO(tc.args, strings.NewReader(""), &out); err != nil {
+			t.Fatalf("%v: %v", tc.args, err)
+		}
+		if !strings.Contains(out.String(), tc.want) {
+			t.Errorf("%v output %q does not contain %q", tc.args, out.String(), tc.want)
+		}
+	}
+
+	var out bytes.Buffer
+	replIn := strings.NewReader(":integrate x 1/x\n:simplify exp(log(x))\n:quit\n")
+	if err := runIO([]string{"repl"}, replIn, &out); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	if strings.Count(got, "conditions: x != 0") != 2 {
+		t.Fatalf("REPL did not retain both domain conditions:\n%s", got)
+	}
+}

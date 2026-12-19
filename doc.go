@@ -44,8 +44,13 @@
 //
 // # Resource Control and Printing
 //
-// All major operations provide *Context variants accepting [context.Context]
-// cancellation and a unified [Budget] (nodes, depth, rational bits, work units,
-// deadline/timeout). Expressions format canonically via [Expr.String], for
-// human display via [Expr.Pretty], and for typesetting via [Expr.LaTeX].
+// Resource-sensitive calculus operations provide *Context variants accepting
+// [context.Context] cancellation and a [Budget] (nodes, depth, rational bits,
+// work units, deadline/timeout). Composite variants such as
+// [Context.DiffNContext], [Context.GradientContext], [Context.JacobianContext],
+// [Context.HessianContext], and [Context.EvaluateDerivativesContext] charge
+// their complete nested operation to one shared budget. Expressions format
+// canonically via [Expr.String], for human display via [Expr.Pretty], and for
+// typesetting via [Expr.LaTeX]. LaTeX symbol and operator names containing
+// underscores are escaped as literal identifiers.
 package gosym

@@ -1,8 +1,11 @@
 package gosym
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"math"
+	"math/big"
 	"math/cmplx"
 	"math/rand"
 	"strings"
@@ -141,6 +144,91 @@ func TestVariableExponentHigherDerivativeAndVectorCalculus(t *testing.T) {
 	}
 }
 
+func TestDerivativeNodeValidation(t *testing.T) {
+	c := New()
+	x := c.Symbol("x")
+	bad := []string{
+		"Derivative(f(x), x, 0)",
+		"Derivative(f(x), x, -2)",
+		"Derivative(f(x), x, y)",
+		"Derivative(f(x), 2, 1)",
+		"Derivative(f(x))",
+		"Derivative(f(x), x, 1, 2)",
+	}
+	for _, input := range bad {
+		e := c.MustParse(input)
+		if _, err := c.Diff(e, x); !errors.Is(err, ErrMalformed) {
+			t.Errorf("Diff(%s) error = %v, want ErrMalformed", input, err)
+		}
+		if _, err := c.EvaluateDerivatives(e); !errors.Is(err, ErrMalformed) {
+			t.Errorf("EvaluateDerivatives(%s) error = %v, want ErrMalformed", input, err)
+		}
+	}
+
+	valid := c.MustParse("Derivative(f(x), x, 3)")
+	got, err := c.Diff(valid, x)
+	if err != nil || !got.Equal(c.MustParse("Derivative(f(x), x, 4)")) {
+		t.Fatalf("valid derivative increment = %s, %v", got, err)
+	}
+
+	tooLarge := c.Call("Derivative", c.Call("f", x), x, c.BigInt(new(big.Int).Lsh(big.NewInt(1), 100)))
+	if _, err := c.Diff(tooLarge, x); !errors.Is(err, ErrMalformed) {
+		t.Fatalf("oversized derivative order error = %v, want ErrMalformed", err)
+	}
+}
+
+func TestCalculusContextAPIsShareBudgets(t *testing.T) {
+	c := New()
+	x, y := c.Symbol("x"), c.Symbol("y")
+	e := c.MustParse("x^4 + x*y + y^3")
+
+	if _, err := c.DiffNContext(context.Background(), e, x, 2, Budget{MaxWork: 7}); !errors.Is(err, ErrBudgetExceeded) {
+		t.Fatalf("DiffNContext shared budget error = %v, want ErrBudgetExceeded", err)
+	}
+	if _, err := c.DiffNContext(context.Background(), e, x, 2, Budget{MaxWork: 200}); err != nil {
+		t.Fatalf("DiffNContext with sufficient budget: %v", err)
+	}
+
+	checks := []struct {
+		name string
+		run  func(context.Context, Budget) error
+	}{
+		{"DiffFormalContext", func(ctx context.Context, b Budget) error {
+			_, err := c.DiffFormalContext(ctx, c.Call("f", x), x, b)
+			return err
+		}},
+		{"EvaluateDerivativesContext", func(ctx context.Context, b Budget) error {
+			_, err := c.EvaluateDerivativesContext(ctx, c.Derivative(c.Pow(x, c.Int(3)), x, 2), b)
+			return err
+		}},
+		{"GradientContext", func(ctx context.Context, b Budget) error {
+			_, err := c.GradientContext(ctx, e, []Expr{x, y}, b)
+			return err
+		}},
+		{"JacobianContext", func(ctx context.Context, b Budget) error {
+			_, err := c.JacobianContext(ctx, []Expr{e, c.Mul(x, y)}, []Expr{x, y}, b)
+			return err
+		}},
+		{"HessianContext", func(ctx context.Context, b Budget) error {
+			_, err := c.HessianContext(ctx, e, []Expr{x, y}, b)
+			return err
+		}},
+	}
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, tc := range checks {
+		if err := tc.run(canceled, Budget{}); !errors.Is(err, ErrCanceled) {
+			t.Errorf("%s canceled error = %v, want ErrCanceled", tc.name, err)
+		}
+		if err := tc.run(context.Background(), Budget{MaxWork: 1}); !errors.Is(err, ErrBudgetExceeded) {
+			t.Errorf("%s small-budget error = %v, want ErrBudgetExceeded", tc.name, err)
+		}
+		if err := tc.run(context.Background(), Budget{MaxWork: 500, MaxNodes: 500, MaxDepth: 50}); err != nil {
+			t.Errorf("%s with sufficient budget: %v", tc.name, err)
+		}
+	}
+}
+
 func TestElementaryAntidifferentiation(t *testing.T) {
 	c := New()
 	x := c.Symbol("x")
@@ -193,6 +281,40 @@ func TestElementaryAntidifferentiation(t *testing.T) {
 	}
 }
 
+func TestIntegrationNestedExpansionUsesParentBudget(t *testing.T) {
+	c := New()
+	x := c.Symbol("x")
+	factors := make([]Expr, 12)
+	for i := range factors {
+		factors[i] = c.Add(x, c.Symbol(fmt.Sprintf("y%d", i)))
+	}
+	largeProduct := c.Mul(factors...)
+	_, err := c.IntegrateContext(context.Background(), largeProduct, x, ModeStrict, Budget{})
+	if !errors.Is(err, ErrBudgetExceeded) {
+		t.Fatalf("large nested expansion error = %v, want ErrBudgetExceeded", err)
+	}
+
+	small := c.MustParse("(x+1)*(x+2)")
+	if _, err := c.IntegrateContext(context.Background(), small, x, ModeStrict, Budget{MaxWork: 4}); !errors.Is(err, ErrBudgetExceeded) {
+		t.Fatalf("small integral with global work cap error = %v, want ErrBudgetExceeded", err)
+	}
+	res, err := c.IntegrateContext(context.Background(), small, x, ModeStrict, Budget{MaxWork: 200})
+	if err != nil {
+		t.Fatalf("small integral with sufficient global budget: %v", err)
+	}
+	d, err := c.Diff(res.Expr, x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, point := range []float64{-3, 0, 2} {
+		want, e1 := c.EvalFloat(small, map[string]float64{"x": point})
+		got, e2 := c.EvalFloat(d, map[string]float64{"x": point})
+		if e1 != nil || e2 != nil || math.Abs(got-want) > 1e-12 {
+			t.Errorf("integral derivative at %v = %v (%v), want %v (%v)", point, got, e2, want, e1)
+		}
+	}
+}
+
 func TestPrettyAndLaTeXPrinters(t *testing.T) {
 	c := New()
 	e := c.MustParse("x^2 - 3*x + pi/2 + sqrt(y)")
@@ -211,6 +333,17 @@ func TestPrettyAndLaTeXPrinters(t *testing.T) {
 	}
 	if !strings.Contains(d.Pretty(), "d^2/dx^2") {
 		t.Fatalf("unexpected Derivative Pretty: %q", d.Pretty())
+	}
+
+	names := c.Add(c.Symbol("x__1"), c.Symbol("alpha_beta_gamma"))
+	nameLaTeX := names.LaTeX()
+	if strings.Contains(nameLaTeX, "x__1") || strings.Contains(nameLaTeX, "alpha_beta_gamma") ||
+		!strings.Contains(nameLaTeX, `\mathrm{x\_\_1}`) || !strings.Contains(nameLaTeX, `\mathrm{alpha\_beta\_gamma}`) {
+		t.Fatalf("symbol names were not escaped safely: %q", nameLaTeX)
+	}
+	fnLaTeX := c.Call("f_with_index", c.Symbol("x__1")).LaTeX()
+	if !strings.Contains(fnLaTeX, `\operatorname{f\_with\_index}`) {
+		t.Fatalf("function name was not escaped safely: %q", fnLaTeX)
 	}
 }
 

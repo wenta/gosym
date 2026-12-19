@@ -2,6 +2,7 @@ package gosym
 
 import (
 	"context"
+	"errors"
 	"math"
 	"math/big"
 	"math/cmplx"
@@ -25,6 +26,10 @@ func (c *Context) DiffContext(ctx context.Context, e, x Expr, budget Budget) (Ex
 	if err != nil {
 		return Expr{}, err
 	}
+	return c.diffWithBudgetState(e, x, bs)
+}
+
+func (c *Context) diffWithBudgetState(e, x Expr, bs *budgetState) (Expr, error) {
 	memo := map[Expr]Expr{}
 	var d func(Expr, int) (Expr, error)
 	d = func(a Expr, depth int) (Expr, error) {
@@ -106,15 +111,16 @@ func (c *Context) DiffContext(ctx context.Context, e, x Expr, budget Budget) (Ex
 				r = c.Mul(a, c.Add(c.Mul(dp, c.Call("log", b)), c.Mul(p, db, c.Pow(b, c.Int(-1)))))
 			}
 		case Function:
-			if a.Name() == "Derivative" && (len(a.n.args) == 2 || len(a.n.args) == 3) {
+			if a.Name() == "Derivative" {
+				order, err := derivativeOrder(a)
+				if err != nil {
+					return Expr{}, err
+				}
 				if a.n.args[1].Equal(x) {
-					order := int64(1)
-					if len(a.n.args) == 3 {
-						if n, ok := a.n.args[2].Int64(); ok && n >= 1 {
-							order = n
-						}
+					if order == maxInt() {
+						return Expr{}, newError(ErrorBudgetExceeded, "differentiate", "derivative order exceeds platform limit")
 					}
-					r = c.Derivative(a.n.args[0], x, int(order+1))
+					r = c.Derivative(a.n.args[0], x, order+1)
 					break
 				}
 				return Expr{}, errorf(ErrorUnsupported, "differentiate", "mixed partial unevaluated Derivative")
@@ -177,6 +183,27 @@ func (c *Context) DiffContext(ctx context.Context, e, x Expr, budget Budget) (Ex
 		return r, nil
 	}
 	return d(e, 1)
+}
+
+func maxInt() int {
+	return int(^uint(0) >> 1)
+}
+
+func derivativeOrder(e Expr) (int, error) {
+	if e.Kind() != Function || e.Name() != "Derivative" || (len(e.n.args) != 2 && len(e.n.args) != 3) {
+		return 0, newError(ErrorMalformed, "derivative", "expected Derivative(expression, variable[, order])")
+	}
+	if e.n.args[1].Kind() != Symbol {
+		return 0, newError(ErrorMalformed, "derivative", "variable must be a symbol")
+	}
+	if len(e.n.args) == 2 {
+		return 1, nil
+	}
+	n, ok := e.n.args[2].BigInt()
+	if !ok || n.Sign() < 1 || !n.IsInt64() || n.Int64() > int64(maxInt()) {
+		return 0, newError(ErrorMalformed, "derivative", "order must be a positive platform-sized integer")
+	}
+	return int(n.Int64()), nil
 }
 
 // Substitute performs simultaneous, non-recursive replacement of symbols.
@@ -574,6 +601,20 @@ func (c *Context) ExpandContext(ctx context.Context, e Expr, budget Budget) (Exp
 	if err != nil {
 		return Expr{}, err
 	}
+	return c.expandWithBudgetState(e, bs, 0)
+}
+
+// expandWithBudgetState expands e while charging all work to bs. When
+// maxAdditionalWork is positive it also caps this nested expansion relative
+// to the work already consumed by its parent operation.
+func (c *Context) expandWithBudgetState(e Expr, bs *budgetState, maxAdditionalWork int) (Expr, error) {
+	startWork := bs.work
+	consumeWork := func(units int) error {
+		if maxAdditionalWork > 0 && units > maxAdditionalWork-(bs.work-startWork) {
+			return errorf(ErrorBudgetExceeded, bs.op, "nested expansion work budget %d exceeded", maxAdditionalWork)
+		}
+		return bs.consumeWork(units)
+	}
 	memo := map[Expr]Expr{}
 	mul := func(a, b Expr) (Expr, error) {
 		as, bsArgs := []Expr{a}, []Expr{b}
@@ -586,10 +627,10 @@ func (c *Context) ExpandContext(ctx context.Context, e Expr, budget Budget) (Exp
 		if bs.budget.MaxWork > 0 {
 			rem := bs.budget.MaxWork - bs.work
 			if len(as) > rem/len(bsArgs) {
-				return Expr{}, newError(ErrorBudgetExceeded, "expand", "term-pair budget exceeded")
+				return Expr{}, newError(ErrorBudgetExceeded, bs.op, "term-pair budget exceeded")
 			}
 		}
-		if err := bs.consumeWork(len(as) * len(bsArgs)); err != nil {
+		if err := consumeWork(len(as) * len(bsArgs)); err != nil {
 			return Expr{}, err
 		}
 		terms := make([]Expr, 0, len(as)*len(bsArgs))
@@ -654,7 +695,7 @@ func (c *Context) ExpandContext(ctx context.Context, e Expr, budget Budget) (Exp
 			n, ok := integer(args[1])
 			if ok && n >= 0 && args[0].Kind() == Sum {
 				if bs.budget.MaxWork > 0 && n > int64(bs.budget.MaxWork-bs.work) {
-					return Expr{}, newError(ErrorBudgetExceeded, "expand", "power budget exceeded")
+					return Expr{}, newError(ErrorBudgetExceeded, bs.op, "power budget exceeded")
 				}
 				r = c.Int(1)
 				for i := int64(0); i < n; i++ {
@@ -717,7 +758,7 @@ func (c *Context) DiffNContext(ctx context.Context, e, x Expr, n int, budget Bud
 		if err := bs.consumeWork(1); err != nil {
 			return Expr{}, err
 		}
-		cur, err = c.DiffContext(ctx, cur, x, budget)
+		cur, err = c.diffWithBudgetState(cur, x, bs)
 		if err != nil {
 			return Expr{}, err
 		}
@@ -728,18 +769,32 @@ func (c *Context) DiffNContext(ctx context.Context, e, x Expr, n int, budget Bud
 // DiffFormal differentiates e with respect to x, representing unsupported
 // function derivatives as unevaluated Derivative nodes rather than failing.
 func (c *Context) DiffFormal(e, x Expr) (Expr, error) {
+	return c.DiffFormalContext(context.Background(), e, x, Budget{})
+}
+
+// DiffFormalContext differentiates e while honoring ctx and budget, retaining
+// unsupported derivatives as unevaluated Derivative nodes.
+func (c *Context) DiffFormalContext(ctx context.Context, e, x Expr, budget Budget) (Expr, error) {
 	c.check(e, x)
 	if x.Kind() != Symbol {
 		return Expr{}, newError(ErrorMalformed, "differentiate", "variable must be a symbol")
 	}
-	if d, err := c.Diff(e, x); err == nil {
+	bs, err := newBudgetState(ctx, c, "differentiate formal", budget)
+	if err != nil {
+		return Expr{}, err
+	}
+	if d, err := c.diffWithBudgetState(e, x, bs); err == nil {
 		return d, nil
+	} else if !errors.Is(err, ErrUnsupported) {
+		return Expr{}, err
 	}
 	// Walk and fall back to unevaluated Derivative on unsupported function calls.
 	var walk func(Expr) (Expr, error)
 	walk = func(a Expr) (Expr, error) {
-		if d, err := c.Diff(a, x); err == nil {
+		if d, err := c.diffWithBudgetState(a, x, bs); err == nil {
 			return d, nil
+		} else if !errors.Is(err, ErrUnsupported) {
+			return Expr{}, err
 		}
 		switch a.Kind() {
 		case Undefined:
@@ -780,34 +835,56 @@ func (c *Context) DiffFormal(e, x Expr) (Expr, error) {
 
 // EvaluateDerivatives evaluates all unevaluated Derivative(...) nodes in e.
 func (c *Context) EvaluateDerivatives(e Expr) (Expr, error) {
+	return c.EvaluateDerivativesContext(context.Background(), e, Budget{})
+}
+
+// EvaluateDerivativesContext evaluates unevaluated derivatives while honoring
+// ctx and one shared resource budget for the complete traversal.
+func (c *Context) EvaluateDerivativesContext(ctx context.Context, e Expr, budget Budget) (Expr, error) {
 	c.check(e)
-	var eval func(Expr) (Expr, error)
-	eval = func(a Expr) (Expr, error) {
+	bs, err := newBudgetState(ctx, c, "evaluate derivatives", budget)
+	if err != nil {
+		return Expr{}, err
+	}
+	var eval func(Expr, int) (Expr, error)
+	eval = func(a Expr, depth int) (Expr, error) {
+		if err := bs.checkDepth(depth); err != nil {
+			return Expr{}, err
+		}
+		if err := bs.visitNode(); err != nil {
+			return Expr{}, err
+		}
+		if err := bs.consumeWork(1); err != nil {
+			return Expr{}, err
+		}
 		if len(a.n.args) == 0 {
 			return a, nil
 		}
-		if a.Kind() == Function && a.Name() == "Derivative" && (len(a.n.args) == 2 || len(a.n.args) == 3) {
-			inner, err := eval(a.n.args[0])
+		if a.Kind() == Function && a.Name() == "Derivative" {
+			order, err := derivativeOrder(a)
+			if err != nil {
+				return Expr{}, err
+			}
+			inner, err := eval(a.n.args[0], depth+1)
 			if err != nil {
 				return Expr{}, err
 			}
 			v := a.n.args[1]
-			order := 1
-			if len(a.n.args) == 3 {
-				n, ok := a.n.args[2].Int64()
-				if !ok || n < 1 {
-					return Expr{}, newError(ErrorMalformed, "evaluate derivatives", "invalid derivative order")
+			cur := inner
+			for i := 0; i < order; i++ {
+				cur, err = c.diffWithBudgetState(cur, v, bs)
+				if err != nil {
+					return Expr{}, err
 				}
-				order = int(n)
 			}
-			return c.DiffN(inner, v, order)
+			return cur, nil
 		}
 		args := a.Args()
 		for i, ch := range args {
 			if a.Kind() == Binder && i == 0 {
 				continue
 			}
-			v, err := eval(ch)
+			v, err := eval(ch, depth+1)
 			if err != nil {
 				return Expr{}, err
 			}
@@ -815,7 +892,7 @@ func (c *Context) EvaluateDerivatives(e Expr) (Expr, error) {
 		}
 		return c.rebuild(a, args), nil
 	}
-	return eval(e)
+	return eval(e, 1)
 }
 
 // DiffConditional differentiates e with respect to x and records explicit
@@ -901,11 +978,23 @@ func (c *Context) dependsOn(e, x Expr) bool {
 
 // Gradient returns the vector of partial derivatives [∂e/∂v_0, ..., ∂e/∂v_{k-1}].
 func (c *Context) Gradient(e Expr, vars []Expr) ([]Expr, error) {
+	return c.GradientContext(context.Background(), e, vars, Budget{})
+}
+
+// GradientContext returns the gradient while honoring ctx and one shared budget.
+func (c *Context) GradientContext(ctx context.Context, e Expr, vars []Expr, budget Budget) ([]Expr, error) {
 	c.check(e)
 	c.check(vars...)
+	bs, err := newBudgetState(ctx, c, "gradient", budget)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Expr, len(vars))
 	for i, v := range vars {
-		d, err := c.Diff(e, v)
+		if v.Kind() != Symbol {
+			return nil, newError(ErrorMalformed, "gradient", "variables must be symbols")
+		}
+		d, err := c.diffWithBudgetState(e, v, bs)
 		if err != nil {
 			return nil, err
 		}
@@ -916,13 +1005,31 @@ func (c *Context) Gradient(e Expr, vars []Expr) ([]Expr, error) {
 
 // Jacobian returns the m x n matrix where entry [i][j] is ∂exprs[i]/∂vars[j].
 func (c *Context) Jacobian(exprs, vars []Expr) ([][]Expr, error) {
+	return c.JacobianContext(context.Background(), exprs, vars, Budget{})
+}
+
+// JacobianContext returns the Jacobian while honoring ctx and one shared budget.
+func (c *Context) JacobianContext(ctx context.Context, exprs, vars []Expr, budget Budget) ([][]Expr, error) {
 	c.check(exprs...)
 	c.check(vars...)
+	bs, err := newBudgetState(ctx, c, "jacobian", budget)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range vars {
+		if v.Kind() != Symbol {
+			return nil, newError(ErrorMalformed, "jacobian", "variables must be symbols")
+		}
+	}
 	out := make([][]Expr, len(exprs))
 	for i, e := range exprs {
-		row, err := c.Gradient(e, vars)
-		if err != nil {
-			return nil, err
+		row := make([]Expr, len(vars))
+		for j, v := range vars {
+			d, err := c.diffWithBudgetState(e, v, bs)
+			if err != nil {
+				return nil, err
+			}
+			row[j] = d
 		}
 		out[i] = row
 	}
@@ -931,11 +1038,40 @@ func (c *Context) Jacobian(exprs, vars []Expr) ([][]Expr, error) {
 
 // Hessian returns the n x n matrix of second partial derivatives ∂²e/(∂v_i ∂v_j).
 func (c *Context) Hessian(e Expr, vars []Expr) ([][]Expr, error) {
-	grad, err := c.Gradient(e, vars)
+	return c.HessianContext(context.Background(), e, vars, Budget{})
+}
+
+// HessianContext returns the Hessian while honoring ctx and one shared budget.
+func (c *Context) HessianContext(ctx context.Context, e Expr, vars []Expr, budget Budget) ([][]Expr, error) {
+	c.check(e)
+	c.check(vars...)
+	bs, err := newBudgetState(ctx, c, "hessian", budget)
 	if err != nil {
 		return nil, err
 	}
-	return c.Jacobian(grad, vars)
+	for _, v := range vars {
+		if v.Kind() != Symbol {
+			return nil, newError(ErrorMalformed, "hessian", "variables must be symbols")
+		}
+	}
+	grad := make([]Expr, len(vars))
+	for i, v := range vars {
+		grad[i], err = c.diffWithBudgetState(e, v, bs)
+		if err != nil {
+			return nil, err
+		}
+	}
+	out := make([][]Expr, len(vars))
+	for i, d := range grad {
+		out[i] = make([]Expr, len(vars))
+		for j, v := range vars {
+			out[i][j], err = c.diffWithBudgetState(d, v, bs)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	return out, nil
 }
 
 // EvalComplex evaluates e in the complex128 domain using principal branches;
