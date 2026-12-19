@@ -1,7 +1,5 @@
 # GoSym
 
-**The ambition: become for Go what SymPy is for Python.**
-
 GoSym is an independently implemented computer algebra system (CAS) written entirely in Go. Version **0.0.1** establishes the symbolic kernel and the engineering process, not general-purpose SymPy parity.
 
 - Pure Go, Go 1.23+, standard library only, `CGO_ENABLED=0`.
